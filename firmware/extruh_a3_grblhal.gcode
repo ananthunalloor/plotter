@@ -1,0 +1,36 @@
+; ExtruH A3 Pen Plotter - grblHAL RP2350 + 2x TMC2209 UART + SG90 Servo
+$100=80.000     ; X steps/mm (1.8 deg, 1/16 microstep, 20T GT2)
+$101=80.000     ; Y steps/mm
+$102=80.000     ; Z steps/mm (dummy)
+$130=425.000    ; X max travel (mm)
+$131=305.000    ; Y max travel (mm)
+$110=6000.000   ; X max rate (mm/min)
+$111=6000.000   ; Y max rate (mm/min)
+$120=250.000    ; X accel (mm/sec^2)
+$121=250.000    ; Y accel (mm/sec^2)
+$1=255          ; Lock steppers when idle (multi-color registration)
+$338=3          ; Enable TMC2209 UART on X+Y
+$339=3          ; Enable Sensorless Homing on X+Y
+$140=800        ; X RMS current (mA)
+$141=800        ; Y RMS current (mA)
+$150=16         ; X microstepping
+$151=16         ; Y microstepping
+$200=50         ; X hold current (%)
+$201=50         ; Y hold current (%)
+$22=1           ; Enable homing
+$23=3           ; Homing dir mask (X-, Y-)
+$24=600.000     ; Homing locate feed (mm/min)
+$25=1800.000    ; Homing search seek (mm/min)
+$27=3.000       ; Homing pull-off (mm)
+$44=1           ; Homing cycle 1: X only
+$45=2           ; Homing cycle 2: Y only (sequential for H-Bot)
+$46=0           ; Homing cycle 3: disabled
+$210=80         ; X StallGuard4 threshold (tune via $HX)
+$211=80         ; Y StallGuard4 threshold (tune via $HY)
+$20=0           ; Soft limits OFF until homing is verified, then set $20=1
+$30=255         ; Max servo S value
+$31=0           ; Min servo S value
+$32=0           ; Laser mode OFF
+$33=50.0        ; 50 Hz RC servo PWM
+$35=2.5         ; 0.5 ms min pulse (2.5% of 20ms)
+$36=12.5        ; 2.5 ms max pulse (12.5% of 20ms)

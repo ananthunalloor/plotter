@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+pi-server/uploads/*.gcode
+pi-server/uploads/*.nc
+firmware/*.uf2
+.DS_Store
+
+*.patch
