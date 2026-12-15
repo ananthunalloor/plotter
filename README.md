@@ -20,8 +20,9 @@ extruh-a3-plotter/
 │   ├── requirements.txt
 │   └── uploads/.gitkeep
 ├── desktop-app/
-│   ├── pyproject.toml              # uv dependencies (imgui-bundle, vpype, vpype-gcode)
-│   └── main.py                     # Desktop SVG-to-GCode generator
+│   ├── pyproject.toml              # uv dependencies (imgui-bundle, vpype, vpype-gcode, vpype-occult)
+│   ├── main.py                     # Starts the desktop SVG-to-GCode generator
+│   └── extruh/                     # App code: G-code, vpype pipeline, Pi client, GUI windows
 └── scripts/
     ├── setup_pi.sh                 # Pi Zero W OS, UART, venv & systemd setup
     ├── push_grbl_config.sh         # Streams firmware/extruh_a3_grblhal.gcode to Pico 2
