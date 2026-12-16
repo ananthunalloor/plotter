@@ -8,4 +8,4 @@ firmware/*.uf2
 .DS_Store
 
 *.patch
-desktop-app/*.ini
+*.ini
