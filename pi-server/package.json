@@ -1,0 +1,14 @@
+{
+  "name": "extruh-pi-server-ui",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tailwind build for the Pi server web page. The Pi does not need Node: the built CSS is in the repo.",
+  "scripts": {
+    "build:css": "tailwindcss -i assets/tailwind.css -o extruh_pi/static/css/app.css --minify",
+    "watch:css": "tailwindcss -i assets/tailwind.css -o extruh_pi/static/css/app.css --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.0",
+    "tailwindcss": "^4.1.0"
+  }
+}

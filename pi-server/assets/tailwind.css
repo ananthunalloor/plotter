@@ -1,0 +1,51 @@
+/*
+ * Tailwind source of the Pi server page.
+ * Build:  npm install && npm run build:css      (the Pi does not build; the built file is in the repo)
+ *
+ * The colours are the "Midnight Slate" theme of the desktop app (desktop-app/extruh/theme.py).
+ * The comment on each line is the name that the desktop app uses.
+ */
+@import "tailwindcss";
+
+@source "../extruh_pi/templates";
+@source "../extruh_pi/static/js";
+
+@theme {
+  --color-window: #1c1f26;        /* window_bg: the panels */
+  --color-child: #14171f;         /* child_bg: menu bar, lists, status bar */
+  --color-frame: #292e38;         /* frame_bg: buttons and inputs */
+  --color-frame-hover: #363d4c;   /* frame_hover: lines and hover */
+  --color-header: #262b36;        /* header: the selected row */
+  --color-accent: #2e9eb8;        /* accent: the main colour */
+  --color-accent-hover: #3db8d1;  /* accent_hover */
+  --color-orange: #f2a62e;        /* orange: check marks and warnings */
+  --color-ink: #ebf0f7;           /* text */
+  --color-dim: #8c99ad;           /* text_dim */
+  --color-edge: #0f1217;          /* border */
+  --color-viewport: #12141a;      /* vp_bg */
+  --color-paper: #1c1f26;         /* vp_paper */
+  --color-grid: #2b3340;          /* vp_grid */
+  --color-emerald: #59d97a;       /* layer colour "Emerald": a good state */
+  --color-danger: #eb576b;        /* layer colour "Crimson": errors and abort */
+  --color-danger-hover: #f27d8d;
+
+  --radius-DEFAULT: 0.25rem;      /* 4 px, the same as the desktop app */
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  button:not(:disabled),
+  [role="tab"],
+  label[for] {
+    cursor: pointer;
+  }
+
+  /* Thin scrollbars, like the desktop app */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-frame-hover) transparent;
+  }
+}

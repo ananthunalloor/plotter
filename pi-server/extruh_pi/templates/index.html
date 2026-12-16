@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block body %}
+{% include "partials/menubar.html" %}
+
+<main class="min-h-0 flex-1 overflow-y-auto p-1.5 lg:overflow-hidden">
+  {#- Phone: one column. Wide screen: the same layout as the desktop app. -#}
+  <div class="grid gap-1.5 lg:h-full lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[minmax(0,1fr)_minmax(15rem,38%)]">
+    {% include "partials/viewport.html" %}
+    {% include "partials/outliner.html" %}
+    {% include "partials/properties.html" %}
+    {% include "partials/console.html" %}
+  </div>
+</main>
+
+{% include "partials/statusbar.html" %}
+{% endblock %}

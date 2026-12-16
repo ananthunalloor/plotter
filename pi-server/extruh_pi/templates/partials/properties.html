@@ -1,0 +1,42 @@
+{% import "_ui.html" as ui %}
+{% call ui.panel("Properties", id="properties", extra="lg:col-start-2 lg:row-start-2") %}
+  <div role="tablist" class="mb-3 flex flex-wrap gap-1">
+    {{ ui.tab("Machine", "machine", True) }}
+    {{ ui.tab("Pen", "pen") }}
+    {{ ui.tab("Jog", "jog") }}
+  </div>
+
+  <div role="tabpanel" data-tab-panel="machine">
+    {{ ui.section("Machine") }}
+    <div class="grid grid-cols-2 gap-2">
+      {{ ui.btn("Home ($H)", data_cmd="$H") }}
+      {{ ui.btn("Unlock ($X)", data_cmd="$X") }}
+      {{ ui.btn("Set Origin", data_cmd="G92 X0 Y0", extra="col-span-2") }}
+    </div>
+  </div>
+
+  <div role="tabpanel" data-tab-panel="pen" hidden>
+    {{ ui.section("Pen") }}
+    <div class="grid grid-cols-2 gap-2">
+      {{ ui.btn("Pen Up", data_post="/pen/up") }}
+      {{ ui.btn("Pen Down", data_post="/pen/down") }}
+      {{ ui.btn("Pen Change (Park)", "warn", data_post="/pen/change") }}
+      {{ ui.btn("Clean / Prime Pen", data_post="/pen/clean") }}
+    </div>
+  </div>
+
+  <div role="tabpanel" data-tab-panel="jog" hidden>
+    {{ ui.section("Step") }}
+    <div class="mb-3 flex gap-1" role="group" aria-label="Jog step">
+      {{ ui.btn("1 mm", "default", "sm", extra="flex-1", data_step="1") }}
+      {{ ui.btn("10 mm", "primary", "sm", extra="flex-1", data_step="10") }}
+      {{ ui.btn("50 mm", "default", "sm", extra="flex-1", data_step="50") }}
+    </div>
+    {{ ui.section("Jog") }}
+    <div class="mx-auto grid max-w-64 grid-cols-3 gap-2">
+      <span></span>{{ ui.btn("Y+", data_jog="0,1") }}<span></span>
+      {{ ui.btn("X-", data_jog="-1,0") }}{{ ui.btn("0,0", "warn", data_cmd="G0 X0 Y0") }}{{ ui.btn("X+", data_jog="1,0") }}
+      <span></span>{{ ui.btn("Y-", data_jog="0,-1") }}<span></span>
+    </div>
+  </div>
+{% endcall %}

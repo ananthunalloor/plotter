@@ -16,8 +16,20 @@ extruh-a3-plotter/
 │   ├── extruh_a3_grblhal.gcode     # Tuned grblHAL $$ configuration
 │   └── flash_pico2.sh              # Auto-detects RP2350 BOOTSEL drive & flashes .uf2
 ├── pi-server/
-│   ├── app.py                      # Lightweight Flask + grblHAL server (128-byte buffer)
-│   ├── requirements.txt
+│   ├── app.py                      # Entry point: starts the Flask server on port 5000
+│   ├── extruh_pi/                  # Server code and web page
+│   │   ├── config.py               # Ports, pen commands, bed size
+│   │   ├── grbl.py                 # Serial link to grblHAL (128-byte buffer streaming)
+│   │   ├── macros.py               # Pen change, pen clean and trace-bounds commands
+│   │   ├── gcode.py                # G-code reader: bounds and preview lines
+│   │   ├── jobs.py                 # Uploaded files and the selected file
+│   │   ├── routes.py               # HTTP routes (the desktop app uses the same ones)
+│   │   ├── templates/              # Jinja templates (Tailwind classes)
+│   │   └── static/                 # Built CSS and the page JavaScript
+│   ├── assets/tailwind.css         # Tailwind source (colours of the desktop app theme)
+│   ├── package.json                # Tailwind build. Only for development, the Pi needs no Node
+│   ├── pyproject.toml              # uv project (flask, pyserial)
+│   ├── requirements.txt            # Same packages, used by scripts/setup_pi.sh (pip)
 │   └── uploads/.gitkeep
 ├── desktop-app/
 │   ├── pyproject.toml              # uv dependencies (imgui-bundle, vpype, vpype-gcode, vpype-occult)
@@ -49,3 +61,19 @@ extruh-a3-plotter/
    ./scripts/setup_desktop.sh
    cd desktop-app && uv run main.py
    ```
+
+## Pi Server Web Page
+Open `http://extruh.local:5000` in a browser. The page uses the "Midnight Slate" colours of the desktop app. It has a toolpath view, a file list, job and pen buttons, a jog pad and a console. It also works on a phone. The **ABORT** button is always in view.
+
+Run it on a computer without the Pico (the page shows "Pico not connected"):
+```bash
+cd pi-server
+uv run app.py
+```
+
+The page is styled with Tailwind. The built file `pi-server/extruh_pi/static/css/app.css` is in the repo, so the Pi needs no Node. After you change a template, a script or `assets/tailwind.css`, build the CSS again:
+```bash
+cd pi-server
+npm install
+npm run build:css      # or: npm run watch:css
+```

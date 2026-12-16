@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#14171f">
+  <title>{% block title %}ExtruH A3 Plotter{% endblock %}</title>
+  <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+</head>
+<body class="flex h-dvh flex-col overflow-hidden bg-window text-sm text-ink antialiased">
+  {% block body %}{% endblock %}
+
+  <div id="toasts" class="pointer-events-none fixed inset-x-0 bottom-10 z-50 flex flex-col items-center gap-2 px-3" role="status" aria-live="polite"></div>
+
+  <script src="{{ asset('js/api.js') }}"></script>
+  <script src="{{ asset('js/viewport.js') }}"></script>
+  <script src="{{ asset('js/files.js') }}"></script>
+  <script src="{{ asset('js/status.js') }}"></script>
+  <script src="{{ asset('js/app.js') }}"></script>
+</body>
+</html>

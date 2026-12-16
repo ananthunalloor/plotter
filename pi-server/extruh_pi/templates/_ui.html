@@ -1,0 +1,55 @@
+{#- Small UI parts. Each one uses full Tailwind class names, so the Tailwind build can find them. -#}
+
+{#- A panel with a title tab, like a docked window of the desktop app. Use it with {% call %}. -#}
+{% macro panel(title, id="", extra="") %}
+<section {% if id %}id="{{ id }}"{% endif %} class="flex min-h-0 flex-col overflow-hidden rounded border border-edge bg-window {{ extra }}">
+  <header class="flex shrink-0 items-end border-b border-edge bg-child px-1 pt-1">
+    <h2 class="-mb-px flex items-center gap-1.5 rounded-t border-b-2 border-accent bg-window px-3 py-1 text-xs font-medium text-ink">
+      <svg class="size-3 text-dim" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M2 4h8L6 9z"/></svg>
+      {{ title }}
+    </h2>
+  </header>
+  <div class="min-h-0 flex-1 overflow-y-auto p-3">
+    {{ caller() }}
+  </div>
+</section>
+{% endmacro %}
+
+{#- A title with a line, like "Scene / Layers" in the desktop app. -#}
+{% macro section(title, extra="") %}
+<div class="flex items-center gap-2 pb-2 pt-1 text-xs text-dim {{ extra }}">
+  <span class="h-px w-3 bg-frame-hover"></span>
+  <span>{{ title }}</span>
+  <span class="h-px flex-1 bg-frame-hover"></span>
+</div>
+{% endmacro %}
+
+{#- A button. variant: default, primary, warn, danger. size: md, sm. Other arguments become HTML attributes (data_post="/start" gives data-post="/start"). -#}
+{% macro btn(label, variant="default", size="md", extra="") %}
+{%- set variants = {
+  "default": "bg-frame text-ink hover:bg-accent",
+  "primary": "bg-accent text-white hover:bg-accent-hover",
+  "warn": "bg-frame text-orange hover:bg-orange hover:text-edge",
+  "danger": "bg-danger font-semibold text-edge hover:bg-danger-hover",
+} -%}
+{%- set sizes = {
+  "md": "min-h-9 px-3 py-1.5 text-sm",
+  "sm": "min-h-7 px-2 py-1 text-xs",
+} -%}
+<button type="{{ kwargs.get('type', 'button') }}" class="inline-flex select-none items-center justify-center gap-1.5 rounded font-medium leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-hover active:translate-y-px disabled:pointer-events-none disabled:opacity-40 {{ variants[variant] }} {{ sizes[size] }} {{ extra }}"
+  {%- for name, value in kwargs.items() if name != "type" %} {{ name|replace("_", "-") }}="{{ value }}"{% endfor %}>{{ label }}</button>
+{% endmacro %}
+
+{#- A tab button. The script in app.js changes the colours of the selected tab. -#}
+{% macro tab(label, key, selected=False) %}
+<button type="button" role="tab" data-tab="{{ key }}" aria-selected="{{ 'true' if selected else 'false' }}"
+  class="rounded px-3 py-1 text-xs font-medium transition-colors {{ 'bg-accent text-white' if selected else 'bg-child text-dim hover:bg-frame hover:text-ink' }}">{{ label }}</button>
+{% endmacro %}
+
+{#- A check box with an orange check mark. -#}
+{% macro check(label, id, checked=True) %}
+<label class="inline-flex select-none items-center gap-1.5 text-xs text-ink">
+  <input type="checkbox" id="{{ id }}" {% if checked %}checked{% endif %} class="size-4 accent-orange">
+  {{ label }}
+</label>
+{% endmacro %}

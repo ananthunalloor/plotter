@@ -1,0 +1,22 @@
+{% import "_ui.html" as ui %}
+{% call ui.panel("Outliner", id="outliner", extra="lg:col-start-2 lg:row-start-1") %}
+  {{ ui.section("Scene / Files") }}
+
+  <div class="flex items-center gap-2">
+    <input type="file" id="file-input" accept=".gcode,.nc,.gc"
+      class="min-w-0 flex-1 rounded bg-frame text-xs text-dim file:mr-2 file:min-h-9 file:cursor-pointer file:border-0 file:bg-frame-hover file:px-3 file:text-sm file:font-medium file:text-ink hover:file:bg-accent">
+    {{ ui.btn("Upload", id="upload-btn") }}
+  </div>
+
+  <ul id="file-list" class="mt-2 flex min-h-16 flex-col gap-0.5 rounded border border-edge bg-child p-1" aria-label="G-code files">
+    <li class="px-2 py-1.5 text-xs text-dim">No G-code files yet.</li>
+  </ul>
+
+  {{ ui.section("Job", "mt-3") }}
+  <div class="grid grid-cols-2 gap-2">
+    {{ ui.btn("Start Selected", "primary", data_post="/start") }}
+    {{ ui.btn("Trace Bounds", data_post="/trace") }}
+    {{ ui.btn("Pause (!)", "warn", data_post="/pause") }}
+    {{ ui.btn("Resume (~)", data_post="/resume") }}
+  </div>
+{% endcall %}

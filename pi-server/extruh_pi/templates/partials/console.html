@@ -1,0 +1,14 @@
+{% import "_ui.html" as ui %}
+{% call ui.panel("Console", id="console", extra="lg:col-start-1 lg:row-start-2") %}
+  <div class="flex h-full flex-col gap-2">
+    <form id="cmd-form" class="flex shrink-0 gap-2" autocomplete="off">
+      <input type="text" id="cmd-input" spellcheck="false" autocapitalize="off" aria-label="grblHAL command"
+        placeholder="e.g. $$, M122, $210=85"
+        class="min-w-0 flex-1 rounded bg-frame px-2.5 py-1.5 font-mono text-sm text-ink placeholder:text-dim focus:outline-2 focus:outline-accent">
+      {{ ui.btn("Send", "primary", type="submit") }}
+      {{ ui.btn("Copy Log", id="copy-log") }}
+    </form>
+    {#- Phone: a fixed height. Wide screen: it fills the panel. -#}
+    <div id="log" class="h-64 overflow-y-auto rounded border border-edge bg-viewport p-2 font-mono text-xs leading-relaxed lg:h-auto lg:min-h-0 lg:flex-1" role="log" aria-live="off"></div>
+  </div>
+{% endcall %}
