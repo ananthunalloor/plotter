@@ -30,6 +30,11 @@
 | | `GPIO 15` (RX, Pin 10) | Pico 2 `GP0` (UART0 TX, Pin 1) | 3.3V logic |
 | | `GND` (Pin 6) | Pico 2 `GND` (Pin 3) | Common ground |
 
+## Circuit Diagram
+![Pico driver circuit: Pi Zero W, Pico, two TMC2209 drivers, two motors, pen servo and power](pico-driver-circuit.svg)
+
+The same label means the same wire. All grounds are joined. The table above lists every pin.
+
 ## ASCII Wiring Diagram
 
 ```text

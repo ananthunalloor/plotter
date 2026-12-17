@@ -11,7 +11,9 @@ Complete end-to-end hardware, firmware, and software stack for an A3-sized **Ext
 ## Repository Structure
 ```text
 extruh-a3-plotter/
-├── docs/WIRING.md                  # Pin-to-pin table & ASCII wiring diagram
+├── docs/
+│   ├── WIRING.md                   # Pin-to-pin table & ASCII wiring diagram
+│   └── pico-driver-circuit.svg     # Circuit diagram of the Pico driver (Pico, 2x TMC2209, servo, power)
 ├── firmware/
 │   ├── build_grblhal.sh            # Builds grblHAL (TMC2209, sensorless homing) for Pico / Pico 2 W
 │   ├── extruh_a3_grblhal.gcode     # Tuned grblHAL $$ configuration
