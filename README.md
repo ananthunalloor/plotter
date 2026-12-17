@@ -13,6 +13,7 @@ Complete end-to-end hardware, firmware, and software stack for an A3-sized **Ext
 extruh-a3-plotter/
 ├── docs/WIRING.md                  # Pin-to-pin table & ASCII wiring diagram
 ├── firmware/
+│   ├── build_grblhal.sh            # Builds grblHAL (TMC2209, sensorless homing) for Pico / Pico 2 W
 │   ├── extruh_a3_grblhal.gcode     # Tuned grblHAL $$ configuration
 │   └── flash_pico2.sh              # Auto-detects RP2350 BOOTSEL drive & flashes .uf2
 ├── pi-server/
@@ -43,10 +44,12 @@ extruh-a3-plotter/
 
 ## Quick Start
 1. **Wire Hardware:** Follow `docs/WIRING.md`.
-2. **Flash Pico 2:**
+2. **Build and flash the Pico firmware:**
    ```bash
-   ./firmware/flash_pico2.sh ~/Downloads/grblHAL_RP2350.uf2
+   ./firmware/build_grblhal.sh                    # makes firmware/dist/extruh_grblhal_*.uf2
+   ./firmware/flash_pico2.sh firmware/dist/extruh_grblhal_pico2_w.uf2
    ```
+   See [Build the Pico Firmware](#build-the-pico-firmware) for the options.
 3. **Setup Pi Zero W:**
    ```bash
    ./scripts/setup_pi.sh
@@ -61,6 +64,22 @@ extruh-a3-plotter/
    ./scripts/setup_desktop.sh
    cd desktop-app && uv run main.py
    ```
+
+## Build the Pico Firmware
+`firmware/build_grblhal.sh` builds [grblHAL](https://github.com/grblHAL/RP2040) with the TMC2209 UART driver and sensorless homing. It makes one `.uf2` file for each board in `firmware/dist/`. The default boards are `pico` and `pico2_w`.
+
+```bash
+./firmware/build_grblhal.sh                       # pico and pico2_w
+./firmware/build_grblhal.sh -b pico2_w            # one board only
+./firmware/build_grblhal.sh --current 1000 --no-corexy
+./firmware/build_grblhal.sh --help                # all options
+```
+
+- The script needs `git`, `cmake`, `python3`, `arm-none-eabi-gcc` and `ninja`. For the Pico 2 it also needs `libusb`. It tells you what is missing.
+- It downloads the Pico SDK and grblHAL into `firmware/.grblhal-build/`. The first build takes a few minutes.
+- The pins are the ones in `docs/WIRING.md`. They are variables at the top of the script.
+- CoreXY and StealthChop are on by default. StallGuard4 of the TMC2209 needs StealthChop.
+- The StallGuard thresholds are settings, not build options. Set them with `$200`/`$201` (fast) and `$220`/`$221` (slow), and turn sensorless homing on with `$339=3`.
 
 ## Pi Server Web Page
 Open `http://extruh.local:5000` in a browser. The page uses the "Midnight Slate" colours of the desktop app. It has a toolpath view, a file list, job and pen buttons, a jog pad and a console. It also works on a phone. The **ABORT** button is always in view.

@@ -6,6 +6,8 @@ node_modules/
 pi-server/uploads/*.gcode
 pi-server/uploads/*.nc
 firmware/*.uf2
+firmware/.grblhal-build/
+firmware/dist/
 .DS_Store
 
 *.patch
