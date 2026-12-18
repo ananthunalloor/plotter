@@ -8,6 +8,7 @@ from imgui_bundle import portable_file_dialogs as pfd
 
 from . import placement
 from .constants import DEFAULT_PRESETS, MAX_LOG_LINES, PRESETS_FILE
+from .history import LayoutHistory
 from .models import (
     FallbackPickerState,
     GCodeLayerPreview,
@@ -38,6 +39,10 @@ class AppState:
     # SVG layer numbers in the order that the user chose with Up and Down.
     # Generate G-Code keeps this order. A new SVG file clears it.
     layer_order: list[int] = field(default_factory=list)
+    # The pen colour that the user chose for each SVG layer number. A new SVG clears it.
+    layer_colors: dict[int, tuple] = field(default_factory=dict)
+    project_path: str = ""  # The project file that Save Project writes to
+    history: LayoutHistory = field(default_factory=LayoutHistory)  # Undo and redo
     art: placement.Artwork | None = None  # The loaded SVG, for the layout view
     art_loading: str = ""  # Path of the SVG that is read now
     open_svg_dialog: pfd.open_file | None = None
@@ -45,6 +50,8 @@ class AppState:
     select_dir_dialog: pfd.select_folder | None = None
     save_gcode_dialog: pfd.save_file | None = None
     export_dir_dialog: pfd.select_folder | None = None
+    open_project_dialog: pfd.open_file | None = None
+    save_project_dialog: pfd.save_file | None = None
     pending_save_layer: GCodeLayerPreview | None = None  # None = all visible layers
     lock: threading.RLock = field(default_factory=threading.RLock)
 
@@ -98,3 +105,18 @@ def apply_layer_order(layers: list[GCodeLayerPreview]) -> list[GCodeLayerPreview
             l.layer_id if l.layer_id is not None else 0,
         ),
     )
+
+
+def remember_layer_color(layer: GCodeLayerPreview):
+    """Save the pen colour of a layer. Generate G-Code gives it back to the layer."""
+    if layer.layer_id is not None:
+        with state.lock:
+            state.layer_colors[layer.layer_id] = tuple(layer.color)
+
+
+def apply_layer_colors(layers: list[GCodeLayerPreview]):
+    with state.lock:
+        for layer in layers:
+            color = state.layer_colors.get(layer.layer_id)
+            if color is not None:
+                layer.color = color

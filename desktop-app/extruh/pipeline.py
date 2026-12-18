@@ -12,7 +12,7 @@ from . import placement
 from .constants import OCCULT_AVAILABLE, PATH_MARKER
 from .gcode import clean_scribble_gcode, parse_gcode_file
 from .models import PlotterConfig, sanitize_config
-from .state import apply_layer_order, state
+from .state import apply_layer_colors, apply_layer_order, state
 from .util import format_duration
 
 
@@ -200,6 +200,7 @@ def _run_vpype(cfg: PlotterConfig):
         layer.signature = placement.signature(cfg)
         layer.layer_id = layer_id_from_name(f.name)
     parsed = apply_layer_order(parsed)  # The order that the user set with Up and Down
+    apply_layer_colors(parsed)  # The pen colours that the user set
     with state.lock:
         state.layers = parsed
     state.vp.needs_fit = True

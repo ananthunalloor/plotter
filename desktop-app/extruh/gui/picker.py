@@ -8,6 +8,7 @@ from ..files import apply_picked_path
 from ..models import sanitize_config
 from ..state import state
 from ..util import is_wsl
+from .menus import handle_shortcuts
 from .widgets import button_row, muted
 
 
@@ -43,6 +44,8 @@ def render_fallback_picker_modal():
         "dir": "Select Output Folder",
         "export_dir": "Export Visible Layers to Folder",
         "save_gcode": "Save G-Code As",
+        "open_project": "Open Project",
+        "save_project": "Save Project As",
     }[p.mode]
     imgui.text(title)
     muted(str(p.current_dir))
@@ -59,7 +62,8 @@ def render_fallback_picker_modal():
         }[place]
         p.selected_name = ""
 
-    rows_below = 2 if p.mode == "save_gcode" else 1
+    saving = p.mode in ("save_gcode", "save_project")
+    rows_below = 2 if saving else 1
     footer = imgui.get_frame_height_with_spacing() * rows_below
     imgui.begin_child(
         "picker_list", imgui.ImVec2(0, -footer), imgui.ChildFlags_.borders
@@ -90,7 +94,7 @@ def render_fallback_picker_modal():
                 if is_dir and double:
                     p.current_dir = entry
                     p.selected_name = ""
-                elif not is_dir and p.mode == "save_gcode":
+                elif not is_dir and saving:
                     p.save_filename = entry.name
                 elif not is_dir and double:
                     apply_picked_path(p.mode, str(entry))
@@ -107,13 +111,13 @@ def render_fallback_picker_modal():
                 p.current_dir / p.selected_name if p.selected_name else p.current_dir
             )
             apply_picked_path(p.mode, str(target if _is_dir(target) else p.current_dir))
-    elif p.mode == "save_gcode":
+    elif saving:
         imgui.set_next_item_width(-1)
         _, p.save_filename = imgui.input_text("##filename", p.save_filename)
         name = p.save_filename.strip()
         choice = button_row(["Save", "Cancel"], disabled=() if name else ("Save",))
         if choice == "Save":
-            apply_picked_path("save_gcode", str(p.current_dir / name))
+            apply_picked_path(p.mode, str(p.current_dir / name))
     else:
         chosen = p.current_dir / p.selected_name if p.selected_name else None
         can_open = chosen is not None and not _is_dir(chosen)
@@ -133,6 +137,8 @@ def poll_dialogs():
         ("select_dir_dialog", "dir"),
         ("save_gcode_dialog", "save_gcode"),
         ("export_dir_dialog", "export_dir"),
+        ("open_project_dialog", "open_project"),
+        ("save_project_dialog", "save_project"),
     ):
         dialog = getattr(state, attr)
         if dialog is not None and dialog.ready():
@@ -146,5 +152,8 @@ def gui_global():
     """Work for each frame. It must run also when a panel is closed or hidden."""
     poll_dialogs()
     render_fallback_picker_modal()
-    if not imgui.is_any_item_active():  # Do not change a value while the user types it
+    busy = imgui.is_any_item_active() or state.vp.drag is not None
+    if not busy:  # Do not change a value while the user types it
         sanitize_config(state.cfg)
+    handle_shortcuts()
+    state.history.update(state.cfg, busy)

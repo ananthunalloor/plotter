@@ -7,14 +7,14 @@ from pathlib import Path
 
 from imgui_bundle import portable_file_dialogs as pfd
 
-from . import placement
+from . import placement, project
 from .gcode import (
     export_ordered_combined_gcode,
     export_single_layer_gcode,
     export_visible_layers_to_folder,
     parse_gcode_file,
 )
-from .models import GCodeLayerPreview
+from .models import GCodeLayerPreview, sanitize_config
 from .state import state
 from .util import (
     format_duration,
@@ -68,11 +68,65 @@ def _use_path(mode: str, chosen_path: str):
             export_ordered_combined_gcode(dest)
     elif mode == "export_dir":
         export_visible_layers_to_folder(Path(chosen_path))
+    elif mode == "open_project":
+        open_project(Path(chosen_path))
+    elif mode == "save_project":
+        dest = Path(chosen_path)
+        if not dest.suffix:
+            dest = dest.with_suffix(project.EXTENSION)
+        save_project(dest)
 
 
-def select_svg(path: str):
+def save_project(dest: Path):
     cfg = state.cfg
-    if path != cfg.svg_path:  # The same file again (a reload) keeps its position
+    sanitize_config(cfg)
+    with state.lock:
+        order, colors = list(state.layer_order), dict(state.layer_colors)
+    try:
+        project.write(dest, project.encode(cfg, dest, order, colors))
+    except OSError as e:
+        state.log(f"[ERROR] Cannot save the project: {e}")
+        return
+    state.project_path = str(dest)
+    state.log(f"[OK] Project saved: {dest}")
+
+
+def open_project(path: Path):
+    try:
+        data = project.decode(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as e:
+        state.log(f"[ERROR] Cannot open {path.name}: {e}")
+        return
+    cfg = state.cfg
+    unused = project.apply_settings(cfg, data["settings"])
+    if unused:
+        state.log(f"[WARN] These saved values were not used: {', '.join(unused)}.")
+    with state.lock:
+        state.layers.clear()  # They belong to the old settings
+        state.layer_order = project.layer_order_from(data)
+        state.layer_colors = project.layer_colors_from(data)
+    svg = project.find_svg(data, path)
+    if svg is not None:
+        select_svg(str(svg), keep_layout=True)
+    else:
+        cfg.svg_path = ""
+        with state.lock:
+            state.art = None
+            state.art_loading = ""
+        if data.get("svg"):
+            state.log("[WARN] The SVG of this project is not found. Load it again.")
+    state.history.reset(cfg)
+    state.project_path = str(path)
+    state.vp.needs_fit = True
+    state.log(f"[OK] Project opened: {path.name}")
+
+
+def select_svg(path: str, keep_layout: bool = False):
+    """Load an SVG. keep_layout=True keeps the position (a project sets its own)."""
+    cfg = state.cfg
+    if (
+        path != cfg.svg_path and not keep_layout
+    ):  # The same file again keeps its position
         # A new drawing starts in the centre of the page, fitted to it
         cfg.auto_fit, cfg.art_scale, cfg.art_angle, cfg.art_dx, cfg.art_dy = (
             True,
@@ -83,6 +137,8 @@ def select_svg(path: str):
         )
         with state.lock:
             state.layer_order = []  # The layer numbers of the old file do not apply
+            state.layer_colors = {}
+        state.history.reset(cfg)  # Undo must not go back to the old drawing
     cfg.svg_path = path
     with state.lock:
         state.art = None
@@ -122,21 +178,32 @@ def _wsl_powershell_dialog_worker(mode: str, default_name: str = "extruh_output.
                 f"$d.Description = '{desc}'; "
                 "if ($d.ShowDialog($f) -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }"
             )
-        elif mode == "save_gcode":
+        elif mode in ("save_gcode", "save_project"):
             safe_name = default_name.replace("'", "")
+            if mode == "save_gcode":
+                title = "Save G-Code As"
+                filt = "G-Code Files (*.gcode)|*.gcode|NC Files (*.nc)|*.nc|All Files (*.*)|*.*"
+                ext = "gcode"
+            else:
+                title = "Save Project As"
+                filt = "ExtruH Projects (*.extruh)|*.extruh|All Files (*.*)|*.*"
+                ext = "extruh"
             ps_script = (
                 "Add-Type -AssemblyName System.Windows.Forms; "
                 "$f = New-Object System.Windows.Forms.Form; $f.TopMost = $true; "
                 "$d = New-Object System.Windows.Forms.SaveFileDialog; "
-                "$d.Title = 'Save G-Code As'; "
-                "$d.Filter = 'G-Code Files (*.gcode)|*.gcode|NC Files (*.nc)|*.nc|All Files (*.*)|*.*'; "
-                f"$d.FileName = '{safe_name}'; $d.DefaultExt = 'gcode'; "
+                f"$d.Title = '{title}'; "
+                f"$d.Filter = '{filt}'; "
+                f"$d.FileName = '{safe_name}'; $d.DefaultExt = '{ext}'; "
                 "if ($d.ShowDialog($f) -eq 'OK') { [Console]::Out.Write($d.FileName) }"
             )
         else:
             if mode == "svg":
                 filt = "SVG Files (*.svg)|*.svg|All Files (*.*)|*.*"
                 title = "Select SVG"
+            elif mode == "open_project":
+                filt = "ExtruH Projects (*.extruh)|*.extruh|All Files (*.*)|*.*"
+                title = "Open Project"
             else:
                 filt = "G-Code Files (*.gcode;*.nc;*.gc)|*.gcode;*.nc;*.gc|All Files (*.*)|*.*"
                 title = "Select G-Code"
@@ -178,6 +245,11 @@ def _default_gcode_filename(layer: GCodeLayerPreview | None = None) -> str:
     return f"{stem}_ordered.gcode"
 
 
+def _default_project_filename() -> str:
+    stem = Path(state.cfg.svg_path).stem if state.cfg.svg_path else "extruh_project"
+    return stem + project.EXTENSION
+
+
 def _open_fallback_picker(mode: str, default_name: str = "extruh_output.gcode"):
     p = state.picker
     p.mode = mode
@@ -187,10 +259,15 @@ def _open_fallback_picker(mode: str, default_name: str = "extruh_output.gcode"):
         p.extensions = (".svg",)
     elif mode in ("gcode", "save_gcode"):
         p.extensions = (".gcode", ".nc", ".gc")
+    elif mode in ("open_project", "save_project"):
+        p.extensions = (project.EXTENSION,)
     else:
         p.extensions = ()
     out_dir = Path(state.cfg.output_dir)
-    if mode in ("save_gcode", "export_dir") and out_dir.is_dir():
+    svg_dir = Path(state.cfg.svg_path).parent if state.cfg.svg_path else None
+    if mode in ("open_project", "save_project") and svg_dir and svg_dir.is_dir():
+        p.current_dir = svg_dir
+    elif mode in ("save_gcode", "export_dir") and out_dir.is_dir():
         p.current_dir = out_dir
     elif not p.current_dir.exists():
         p.current_dir = Path.home()
@@ -204,6 +281,8 @@ def dialog_pending() -> bool:
         state.select_dir_dialog,
         state.save_gcode_dialog,
         state.export_dir_dialog,
+        state.open_project_dialog,
+        state.save_project_dialog,
     )
     return state.dialog_busy or any(d is not None for d in native)
 
@@ -213,11 +292,12 @@ def trigger_browse(mode: str, layer: GCodeLayerPreview | None = None):
         return
     if mode == "save_gcode":
         state.pending_save_layer = layer
-    default_name = (
-        _default_gcode_filename(layer)
-        if mode == "save_gcode"
-        else "extruh_output.gcode"
-    )
+    if mode == "save_gcode":
+        default_name = _default_gcode_filename(layer)
+    elif mode == "save_project":
+        default_name = _default_project_filename()
+    else:
+        default_name = "extruh_output.gcode"
 
     if is_wsl() and shutil.which("powershell.exe"):
         state.dialog_busy = (
@@ -246,6 +326,19 @@ def trigger_browse(mode: str, layer: GCodeLayerPreview | None = None):
             default_path = str(Path(state.cfg.output_dir) / default_name)
             state.save_gcode_dialog = pfd.save_file(
                 "Save G-Code As", default_path, filters=["G-Code Files", "*.gcode *.nc"]
+            )
+        elif mode == "open_project":
+            state.open_project_dialog = pfd.open_file(
+                "Open Project", filters=["ExtruH Projects", "*" + project.EXTENSION]
+            )
+        elif mode == "save_project":
+            folder = (
+                Path(state.cfg.svg_path).parent if state.cfg.svg_path else Path.home()
+            )
+            state.save_project_dialog = pfd.save_file(
+                "Save Project As",
+                str(folder / default_name),
+                filters=["ExtruH Projects", "*" + project.EXTENSION],
             )
         return
     _open_fallback_picker(mode, default_name)

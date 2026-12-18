@@ -86,7 +86,13 @@ def pi_poll_loop():
                     state.pi.wpos = (float(wpos[0]), float(wpos[1]))
                     state.pi.sent = int(d.get("sent", 0))
                     state.pi.total = int(d.get("total", 0))
+                    state.pi.paused = bool(d.get("paused", False))
+                    state.pi.alarm = str(d.get("alarm") or "")
+                    eta = d.get("eta_s")  # Older servers do not send this
+                    state.pi.eta_s = int(eta) if eta is not None else None
             except Exception:
                 state.pi.connected = False
                 state.pi.machine_state = "Unreachable"
+                state.pi.alarm = ""
+                state.pi.eta_s = None
         time.sleep(0.5)

@@ -6,7 +6,7 @@ from imgui_bundle import imgui
 
 from ..files import trigger_browse
 from ..pi_client import upload_to_pi_worker
-from ..state import any_stale, remember_layer_order, state
+from ..state import any_stale, remember_layer_color, remember_layer_order, state
 from ..theme import THEMES
 from ..util import format_duration, run_in_background
 from .widgets import button_row, button_row_height, colored_text, muted, shorten
@@ -52,6 +52,7 @@ def gui_outliner():
             )
             if changed_col:
                 layer.color = (new_col[0], new_col[1], new_col[2], new_col[3])
+                remember_layer_color(layer)
             imgui.same_line()
             imgui.align_text_to_frame_padding()
             imgui.text(

@@ -127,6 +127,9 @@ class PiLiveState:
     wpos: tuple[float, float] = (0.0, 0.0)
     sent: int = 0
     total: int = 0
+    paused: bool = False
+    alarm: str = ""  # Plain text of the last alarm. Empty if there is none.
+    eta_s: int | None = None  # Seconds left for the job. None if not known yet.
 
 
 @dataclass
