@@ -63,6 +63,20 @@ vp_color = "none"
 """
 
 
+def repeat_steps(cfg: PlotterConfig, layer_ids: list[int]) -> list[str]:
+    """vpype steps that add the extra passes of each layer. Run them after the sort,
+    so each pass has the same order of lines. A pass is a copy of the whole layer."""
+    steps = []
+    temp = max(layer_ids, default=0) + 1  # A layer number that no layer uses
+    for layer_id in layer_ids:
+        passes = cfg.layer_repeats.get(layer_id, 1)
+        if passes > 1:
+            steps += ["lcopy", str(layer_id), str(temp)]
+            steps += ["lcopy", str(temp), str(layer_id)] * (passes - 1)
+            steps += ["ldelete", str(temp)]
+    return steps
+
+
 def has_drawing(path: Path) -> bool:
     """False for a layer file with no lines, for example when the crop removed all of them."""
     text = path.read_text(encoding="utf-8", errors="ignore")
@@ -140,6 +154,7 @@ def _run_vpype(cfg: PlotterConfig):
             steps += ["linesort"]
         if cfg.reloop:
             steps += ["reloop"]
+        steps += repeat_steps(cfg, art.layer_ids)
         if cfg.split_layers:
             steps += [
                 "forlayer",
@@ -220,6 +235,9 @@ def _run_vpype(cfg: PlotterConfig):
             + ", ".join(f"layer {i}" for i in ids)
             + "."
         )
+    if placement.repeats_key(cfg):
+        passes = ", ".join(f"layer {k} x{v}" for k, v in placement.repeats_key(cfg))
+        state.log(f"[OK] Passes: {passes}.")
     total_eta = sum(l.eta_seconds(cfg) for l in parsed)
     state.log(
         f"[OK] Loaded {len(parsed)} layer(s) into 2D Viewport "

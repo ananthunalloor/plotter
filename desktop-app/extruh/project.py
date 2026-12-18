@@ -11,14 +11,16 @@ import os
 from dataclasses import fields
 from pathlib import Path
 
+from .constants import MAX_PASSES
 from .models import PlotterConfig, sanitize_config
 
 FORMAT = "extruh-project"
 VERSION = 1
 EXTENSION = ".extruh"
 
-# Not saved here. The SVG path has its own entry. The other two belong to the computer.
-SKIP = {"svg_path", "output_dir", "pi_server_url"}
+# Not saved with the other settings. The SVG path and the passes have their own entry.
+# The output folder and the Pi address belong to the computer.
+SKIP = {"svg_path", "output_dir", "pi_server_url", "layer_repeats"}
 
 
 # ---------------------------------------------------------------------------
@@ -78,6 +80,7 @@ def encode(
         "svg": svg,
         "settings": settings_to_dict(cfg),
         "layer_order": [int(i) for i in layer_order],
+        "layer_repeats": {str(i): int(n) for i, n in cfg.layer_repeats.items()},
         "layer_colors": {
             str(i): [float(v) for v in c] for i, c in layer_colors.items()
         },
@@ -107,6 +110,19 @@ def layer_order_from(data: dict) -> list[int]:
     if not isinstance(order, list):
         return []
     return [i for i in order if isinstance(i, int) and not isinstance(i, bool)]
+
+
+def layer_repeats_from(data: dict) -> dict[int, int]:
+    repeats = {}
+    saved = data.get("layer_repeats")
+    for key, value in saved.items() if isinstance(saved, dict) else ():
+        try:
+            passes = int(value)
+            if passes > 1 and not isinstance(value, bool):
+                repeats[int(key)] = min(passes, MAX_PASSES)
+        except (TypeError, ValueError):
+            continue  # Skip a bad entry. The other entries stay.
+    return repeats
 
 
 def layer_colors_from(data: dict) -> dict[int, tuple]:

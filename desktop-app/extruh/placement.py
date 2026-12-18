@@ -15,7 +15,7 @@ import math
 import shlex
 import shutil
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
 
@@ -92,6 +92,8 @@ class Artwork:
     # One item for each vpype layer: (color text or None, polylines in doc mm)
     layers: list[tuple[str | None, list[np.ndarray]]]
     points: np.ndarray  # All points, for the size calculations
+    # The vpype layer number of each item in layers
+    layer_ids: list[int] = field(default_factory=list)
 
     @cached_property
     def preview(self) -> list[tuple[str | None, list[np.ndarray]]]:
@@ -122,18 +124,22 @@ def load_artwork(path: str) -> Artwork:
         )
 
     layers = []
+    layer_ids = []
     for layer_id in sorted(document.layers):
         collection = document.layers[layer_id]
         lines = [np.asarray(line) * MM_PER_PX for line in collection if len(line) > 1]
         if lines:
             color = collection.property("vp_color")
             layers.append((str(color) if color is not None else None, lines))
+            layer_ids.append(layer_id)
     points = (
         np.concatenate([p for _, lines in layers for p in lines])
         if layers
         else np.array([], complex)
     )
-    return Artwork(path=path, mtime=mtime, layers=layers, points=points)
+    return Artwork(
+        path=path, mtime=mtime, layers=layers, points=points, layer_ids=layer_ids
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -213,7 +219,7 @@ def is_cut(placed: Placement, cfg) -> bool:
 
 
 def signature(cfg) -> tuple:
-    """Changes when the lines of the G-code must move."""
+    """Changes when the lines of the G-code must move or repeat."""
     return (
         cfg.svg_path,
         tuple(round(v, 3) for v in page_rect(cfg)),
@@ -225,7 +231,13 @@ def signature(cfg) -> tuple:
         round(cfg.art_angle, 3),
         round(cfg.art_dx, 3),
         round(cfg.art_dy, 3),
+        repeats_key(cfg),
     )
+
+
+def repeats_key(cfg) -> tuple:
+    """The layers that draw more than one pass, as sorted (layer, passes) pairs."""
+    return tuple(sorted((k, v) for k, v in cfg.layer_repeats.items() if v > 1))
 
 
 def transform_steps(placed: Placement, cfg) -> list[str]:

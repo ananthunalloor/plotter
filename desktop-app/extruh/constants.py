@@ -33,6 +33,7 @@ DEFAULT_PRESETS = {
 }
 
 MAX_LOG_LINES = 1000
+MAX_PASSES = 20  # The most passes that one layer can have
 CLEAN_MARKER = "; --- Pen Clean / Prime ---"
 PATH_MARKER = "; path"  # Written before each line of the drawing
 # The "occult" step needs the vpype-occult plugin.

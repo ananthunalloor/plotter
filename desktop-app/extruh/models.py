@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import placement
+from .constants import MAX_PASSES
 from .util import wrap_angle
 
 
@@ -77,6 +78,8 @@ class PlotterConfig:
     art_angle: float = 0.0  # Degrees, clockwise
     art_dx: float = 0.0  # Offset from the centre of the drawing area, mm
     art_dy: float = 0.0
+    # Passes for each SVG layer number. A layer that is not here has 1 pass.
+    layer_repeats: dict[int, int] = field(default_factory=dict)
 
     # grblHAL Servo settings
     pen_up_s: int = 120
@@ -163,6 +166,11 @@ def sanitize_config(cfg: PlotterConfig):
     cfg.art_angle = wrap_angle(cfg.art_angle)
     cfg.art_dx = clamp(cfg.art_dx, -2000.0, 2000.0)
     cfg.art_dy = clamp(cfg.art_dy, -2000.0, 2000.0)
+    cfg.layer_repeats = {
+        int(k): int(min(v, MAX_PASSES))
+        for k, v in cfg.layer_repeats.items()
+        if isinstance(v, int) and v > 1  # 1 pass is the normal case. Do not keep it.
+    }
     cfg.dwell_sec = clamp(cfg.dwell_sec, 0.0, 10.0)
     cfg.draw_feed = int(clamp(cfg.draw_feed, 100, 20000))
     cfg.travel_feed = int(clamp(cfg.travel_feed, 100, 20000))

@@ -3,7 +3,8 @@
 from imgui_bundle import imgui
 
 from .. import placement
-from ..constants import OCCULT_AVAILABLE
+from ..colors import LAYER_PALETTE, hex_to_rgba
+from ..constants import MAX_PASSES, OCCULT_AVAILABLE
 from ..files import trigger_browse
 from ..models import PlotterConfig
 from ..pi_client import pi_post_worker
@@ -111,6 +112,50 @@ def page_tab(cfg: PlotterConfig):
         imgui.end_table()
 
 
+def passes_section(cfg: PlotterConfig):
+    """One number for each SVG layer: how many times the pen draws it."""
+    art = state.art
+    if art is None or not art.layer_ids:
+        return
+    imgui.separator_text("Passes")
+    muted(
+        "More passes put more ink on the paper. Click Generate G-Code again after a change."
+    )
+    if not begin_form("passes_form"):
+        return
+    size = imgui.get_frame_height()
+    for index, (layer_id, (color_text, _)) in enumerate(zip(art.layer_ids, art.layers)):
+        rgba = (color_text and hex_to_rgba(color_text)) or LAYER_PALETTE[
+            index % len(LAYER_PALETTE)
+        ]
+        imgui.table_next_row()
+        imgui.table_next_column()
+        top = imgui.get_cursor_pos_y()
+        imgui.set_cursor_pos_y(top + size * 0.2)  # Centre the swatch in the row
+        imgui.color_button(
+            f"##swatch{layer_id}",
+            imgui.ImVec4(*rgba),
+            imgui.ColorEditFlags_.no_tooltip,
+            imgui.ImVec2(size * 0.6, size * 0.6),
+        )
+        imgui.same_line()
+        imgui.set_cursor_pos_y(top)
+        imgui.align_text_to_frame_padding()
+        imgui.text(f"Layer {layer_id}")
+        imgui.table_next_column()
+        imgui.set_next_item_width(-1)
+        changed, value = imgui.input_int(
+            f"##passes{layer_id}", cfg.layer_repeats.get(layer_id, 1), 1, 1
+        )
+        if changed:
+            value = max(1, min(MAX_PASSES, value))
+            if value > 1:
+                cfg.layer_repeats[layer_id] = value
+            else:
+                cfg.layer_repeats.pop(layer_id, None)
+    imgui.end_table()
+
+
 def drawing_tab(cfg: PlotterConfig):
     orange = THEMES[state.theme_name]["orange"]
     if state.art is None:
@@ -153,6 +198,7 @@ def drawing_tab(cfg: PlotterConfig):
                 orange,
                 "Part of the drawing is outside the area. That part is not drawn.",
             )
+    passes_section(cfg)
 
 
 def servo_tab(cfg: PlotterConfig):
