@@ -1,0 +1,56 @@
+name: Firmware
+
+# Builds grblHAL for the Pico and Pico 2 W.
+# Run it by hand (Actions tab), or push a tag like v1.0.0.
+# On a tag, the .uf2 files are attached to the GitHub release.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build grblHAL
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-arm-none-eabi libnewlib-arm-none-eabi \
+            libstdc++-arm-none-eabi-newlib cmake ninja-build \
+            libusb-1.0-0-dev pkg-config build-essential git
+
+      - name: Build
+        run: ./firmware/build_grblhal.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: grblhal-firmware
+          path: |
+            firmware/dist/*.uf2
+            firmware/dist/BUILD_INFO.txt
+          if-no-files-found: error
+
+  release:
+    name: Attach to release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: grblhal-firmware
+          path: dist
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*

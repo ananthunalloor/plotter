@@ -1,0 +1,23 @@
+# Checks that run before each commit. Install once:  uvx pre-commit install
+# Run on all files:                                   uvx pre-commit run --all-files
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+      - id: ruff-format
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.12.0.1
+    hooks:
+      - id: shellcheck
+        args: ["-S", "warning"]
+
+  - repo: local
+    hooks:
+      - id: requirements-in-sync
+        name: pi-server/requirements.txt matches pyproject.toml
+        entry: scripts/sync_requirements.sh --check
+        language: system
+        files: ^pi-server/(pyproject\.toml|requirements\.txt)$
+        pass_filenames: false

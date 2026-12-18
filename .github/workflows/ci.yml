@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint and format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Ruff check
+        run: uvx ruff check .
+
+      - name: Ruff format
+        run: uvx ruff format --check .
+
+      - name: ShellCheck
+        run: shellcheck -S warning scripts/*.sh firmware/*.sh
+
+      - name: requirements.txt matches pyproject.toml
+        run: scripts/sync_requirements.sh --check
+
+  css:
+    name: Tailwind CSS is up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pi-server/package-lock.json
+
+      - name: Build CSS
+        working-directory: pi-server
+        run: |
+          npm ci
+          npm run build:css
+
+      - name: Fail if the built CSS is not committed
+        run: git diff --exit-code pi-server/extruh_pi/static/css/app.css

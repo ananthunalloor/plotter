@@ -10,7 +10,14 @@ import serial
 import serial.tools.list_ports
 
 from .alarms import describe_alarm
-from .config import BAUD_RATE, CONNECT_DELAY, PICO_VID, PEN_UP_CMD, RX_BUFFER_SIZE, UART_FALLBACK
+from .config import (
+    BAUD_RATE,
+    CONNECT_DELAY,
+    PICO_VID,
+    PEN_UP_CMD,
+    RX_BUFFER_SIZE,
+    UART_FALLBACK,
+)
 from .gcode import analyze_gcode, clean_line
 from .macros import pen_change_commands, pen_clean_commands, trace_commands
 
@@ -153,7 +160,10 @@ class GrblController:
         parts = line[1:-1].split("|")
         self.state = parts[0]
         # A status that was sent just before the alarm can arrive after it. Wait 1 s.
-        if not self.state.startswith("Alarm") and time.monotonic() - self.last_alarm_time > 1.0:
+        if (
+            not self.state.startswith("Alarm")
+            and time.monotonic() - self.last_alarm_time > 1.0
+        ):
             self.last_alarm = ""
         for p in parts[1:]:
             if p.startswith("MPos:"):
@@ -185,7 +195,9 @@ class GrblController:
             except Exception as e:
                 self.log(f"RT send error: {e}")
 
-    def _write_line(self, line: str, wait: float | None = 10.0, stoppable: bool = False) -> bool:
+    def _write_line(
+        self, line: str, wait: float | None = 10.0, stoppable: bool = False
+    ) -> bool:
         """Write one line to grblHAL and count it in the receive buffer.
 
         Every line goes out here: the job, the console and the pen buttons.
@@ -201,7 +213,9 @@ class GrblController:
             while self.in_flight_bytes and self.in_flight_bytes + size > RX_BUFFER_SIZE:
                 if not self.connected or (stoppable and self.abort_flag):
                     return False
-                step = 0.1 if deadline is None else min(0.1, deadline - time.monotonic())
+                step = (
+                    0.1 if deadline is None else min(0.1, deadline - time.monotonic())
+                )
                 if step <= 0:
                     return False
                 self.buf_cond.wait(timeout=step)
@@ -269,7 +283,9 @@ class GrblController:
         self.log(f"Pen Change: parking at X{px:.1f} Y{py:.1f} (steppers locked)")
         return self._send_all(cmds)
 
-    def pen_clean(self, x: float | None = None, y: float | None = None, size: float = 12.0) -> bool:
+    def pen_clean(
+        self, x: float | None = None, y: float | None = None, size: float = 12.0
+    ) -> bool:
         """Move to clean/prime zone and draw a small zigzag to get ink flowing."""
         if self.streaming or not self.connected:
             return False
@@ -288,7 +304,9 @@ class GrblController:
         self.job_started = time.monotonic()
         self.paused_seconds = 0.0
         self.streaming = True
-        threading.Thread(target=self._stream_worker, args=(filepath,), daemon=True).start()
+        threading.Thread(
+            target=self._stream_worker, args=(filepath,), daemon=True
+        ).start()
         return True
 
     def _wait_until_idle(self, timeout: float = 300.0):
@@ -298,7 +316,9 @@ class GrblController:
             with self.buf_cond:
                 all_done = self.in_flight_bytes == 0
             if all_done:
-                time.sleep(0.4)  # The status comes 4 times each second. Wait for a new one.
+                time.sleep(
+                    0.4
+                )  # The status comes 4 times each second. Wait for a new one.
                 if self.state.startswith(("Idle", "Alarm")):
                     return
             else:
@@ -332,7 +352,9 @@ class GrblController:
             for line in lines:
                 if self.abort_flag or not self.connected:
                     break
-                if line.upper().startswith("M0") and (len(line) == 2 or not line[2].isdigit()):
+                if line.upper().startswith("M0") and (
+                    len(line) == 2 or not line[2].isdigit()
+                ):
                     # The server does the pause. M0 does not go to grblHAL: it would hold
                     # the machine a second time, and the user would have to press Resume twice.
                     self._pen_change_pause()
@@ -345,7 +367,9 @@ class GrblController:
                     break
                 self.sent_lines += 1
 
-            self.log("Streaming finished." if not self.abort_flag else "Streaming aborted.")
+            self.log(
+                "Streaming finished." if not self.abort_flag else "Streaming aborted."
+            )
         except Exception as e:
             self.log(f"Stream error: {e}")
         finally:

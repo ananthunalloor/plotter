@@ -11,6 +11,7 @@ Complete end-to-end hardware, firmware, and software stack for an A3-sized **Ext
 ## Repository Structure
 ```text
 extruh-a3-plotter/
+├── .github/workflows/              # CI: lint and CSS check (ci.yml), firmware build (firmware.yml)
 ├── docs/
 │   ├── WIRING.md                   # Pin-to-pin table & ASCII wiring diagram
 │   └── pico-driver-circuit.svg     # Circuit diagram of the Pico driver (Pico, 2x TMC2209, servo, power)
@@ -38,10 +39,15 @@ extruh-a3-plotter/
 │   ├── pyproject.toml              # uv dependencies (imgui-bundle, vpype, vpype-gcode, vpype-occult)
 │   ├── main.py                     # Starts the desktop SVG-to-GCode generator
 │   └── extruh/                     # App code: G-code, vpype pipeline, Pi client, GUI windows
-└── scripts/
-    ├── setup_pi.sh                 # Pi Zero W OS, UART, venv & systemd setup
-    ├── push_grbl_config.sh         # Streams firmware/extruh_a3_grblhal.gcode to Pico 2
-    └── setup_desktop.sh            # Installs uv & initializes desktop-app
+├── scripts/
+│   ├── setup_pi.sh                 # Pi Zero W OS, UART, venv & systemd setup
+│   ├── push_grbl_config.sh         # Streams firmware/extruh_a3_grblhal.gcode to Pico 2
+│   ├── setup_desktop.sh            # Installs uv & initializes desktop-app
+│   └── sync_requirements.sh        # Makes pi-server/requirements.txt from pyproject.toml
+├── Makefile                        # Short commands: make help
+├── ruff.toml                       # Lint and format rules for Python
+├── .editorconfig                   # Editor settings (indent, line ends)
+└── .pre-commit-config.yaml         # Checks that run before each commit
 ```
 
 ## Quick Start

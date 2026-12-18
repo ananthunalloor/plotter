@@ -20,7 +20,9 @@ def trace_commands(bounds: dict) -> list[str]:
     ]
 
 
-def pen_change_commands(x: float | None, y: float | None) -> tuple[float, float, list[str]]:
+def pen_change_commands(
+    x: float | None, y: float | None
+) -> tuple[float, float, list[str]]:
     """Lock the steppers, lift the pen and park at the pen-swap position."""
     px = PEN_CHANGE_POS[0] if x is None else float(x)
     py = PEN_CHANGE_POS[1] if y is None else float(y)
