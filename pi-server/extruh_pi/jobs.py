@@ -2,7 +2,13 @@
 
 from pathlib import Path
 
+from werkzeug.utils import secure_filename
+
 from .config import UPLOAD_DIR, UPLOAD_EXTENSIONS
+
+
+class UploadError(ValueError):
+    """The uploaded file is not accepted. The message says why."""
 
 
 class UploadStore:
@@ -17,7 +23,9 @@ class UploadStore:
 
     def list_files(self) -> list[dict]:
         """The G-code files, newest first."""
-        paths = sorted(self.directory.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)
+        paths = sorted(
+            self.directory.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True
+        )
         return [
             {"name": p.name, "size_kb": round(p.stat().st_size / 1024.0, 1)}
             for p in paths
@@ -25,9 +33,19 @@ class UploadStore:
         ]
 
     def save(self, storage) -> Path:
-        """Save an uploaded file and select it."""
-        dest = self.path_of(storage.filename)
-        storage.save(dest)
+        """Save an uploaded file and select it. Raise UploadError if it is not G-code."""
+        name = secure_filename(storage.filename or "")
+        if Path(name).suffix.lower() not in UPLOAD_EXTENSIONS:
+            allowed = ", ".join(UPLOAD_EXTENSIONS)
+            raise UploadError(f"Only G-code files can be uploaded ({allowed}).")
+        dest = self.directory / name
+        # Write to a temporary file first. A broken upload then never shows in the list.
+        part = dest.with_name(dest.name + ".part")
+        try:
+            storage.save(part)
+            part.replace(dest)
+        finally:
+            part.unlink(missing_ok=True)
         self.selected = dest.name
         return dest
 

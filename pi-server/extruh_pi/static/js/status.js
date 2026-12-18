@@ -44,6 +44,20 @@
     if (atBottom) el.scrollTop = el.scrollHeight;
   }
 
+  // "12 min", "1 h 05 min"
+  function duration(seconds) {
+    const min = Math.max(1, Math.round(seconds / 60));
+    return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min`;
+  }
+
+  function showBanner(d) {
+    const alarm = d.connected && d.state.startsWith("Alarm");
+    $("banner").hidden = !alarm;
+    if (alarm) {
+      $("banner-text").textContent = d.alarm || "The machine is in Alarm. Click Home ($H), or Unlock ($X) if you must move it.";
+    }
+  }
+
   function show(d) {
     const [, textTone, dotTone] = toneOf(d.state);
     if (d.connected) showChip(`${d.state} - ${d.port}`, textTone, dotTone);
@@ -58,9 +72,13 @@
 
     const pct = d.total > 0 ? (d.sent / d.total) * 100 : 0;
     $("progress-fill").style.width = `${pct}%`;
-    $("progress-text").textContent = `Progress: ${pct.toFixed(1)}%${d.streaming ? ` (${d.sent}/${d.total})` : ""}`;
+    let text = `Progress: ${pct.toFixed(1)}%${d.streaming ? ` (${d.sent}/${d.total})` : ""}`;
+    if (d.streaming && d.paused) text = `Paused - ${text}`;
+    else if (d.streaming && d.eta_s != null) text += ` - about ${duration(d.eta_s)} left`;
+    $("progress-text").textContent = text;
     $("progress").setAttribute("aria-valuenow", pct.toFixed(0));
 
+    showBanner(d);
     PI.viewport.setPen(d.wpos[0], d.wpos[1]);
     showLog(d.logs);
     PI.files.sync(d.selected);

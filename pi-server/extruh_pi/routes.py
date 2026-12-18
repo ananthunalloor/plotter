@@ -2,8 +2,9 @@
 
 from flask import Blueprint, current_app, jsonify, render_template, request
 
-from .config import BED_HEIGHT, BED_WIDTH, PEN_DOWN_CMD, PEN_UP_CMD
-from .gcode import analyze_gcode
+from .config import BED_HEIGHT, BED_TOLERANCE, BED_WIDTH, PEN_DOWN_CMD, PEN_UP_CMD
+from .gcode import analyze_gcode, check_bed
+from .jobs import UploadError
 
 bp = Blueprint("main", __name__)
 
@@ -22,25 +23,32 @@ def _json_body() -> dict:
 
 @bp.route("/")
 def index():
-    return render_template("index.html", bed_width=int(BED_WIDTH), bed_height=int(BED_HEIGHT))
+    return render_template(
+        "index.html", bed_width=int(BED_WIDTH), bed_height=int(BED_HEIGHT)
+    )
 
 
 @bp.route("/status")
 def status():
     grbl, store = _grbl(), _store()
-    return jsonify({
-        "connected": grbl.connected,
-        "port": grbl.port_name,
-        "state": grbl.state,
-        "mpos": grbl.mpos,
-        "wpos": grbl.wpos,
-        "streaming": grbl.streaming,
-        "file": grbl.current_file,
-        "selected": store.selected,
-        "sent": grbl.sent_lines,
-        "total": grbl.total_lines,
-        "logs": list(grbl.logs),
-    })
+    return jsonify(
+        {
+            "connected": grbl.connected,
+            "port": grbl.port_name,
+            "state": grbl.state,
+            "mpos": grbl.mpos,
+            "wpos": grbl.wpos,
+            "streaming": grbl.streaming,
+            "file": grbl.current_file,
+            "selected": store.selected,
+            "sent": grbl.sent_lines,
+            "total": grbl.total_lines,
+            "paused": grbl.paused,
+            "alarm": grbl.last_alarm,
+            "eta_s": grbl.eta_seconds(),
+            "logs": list(grbl.logs),
+        }
+    )
 
 
 # --- Files ------------------------------------------------------------------
@@ -82,7 +90,10 @@ def upload():
     f = request.files.get("file")
     if not f or not f.filename:
         return jsonify({"message": "No file provided"}), 400
-    dest = _store().save(f)
+    try:
+        dest = _store().save(f)
+    except UploadError as e:
+        return jsonify({"error": str(e)}), 400
     _grbl().log(f"Uploaded: {dest.name}")
     return jsonify({"message": f"Uploaded {dest.name}", "filename": dest.name})
 
@@ -90,11 +101,23 @@ def upload():
 # --- Job --------------------------------------------------------------------
 
 
+def _bed_error(path) -> str | None:
+    """A message if the file leaves the bed. Soft limits are off, so the server checks it."""
+    message = check_bed(path, BED_WIDTH, BED_HEIGHT, BED_TOLERANCE)
+    if message:
+        _grbl().log(f"[WARN] {path.name}: {message}")
+    return message
+
+
 @bp.route("/start", methods=["POST"])
 def start():
     path = _store().selected_path()
     if not path:
         return jsonify({"error": "Upload or select a file first"}), 400
+    # A client can send {"force": true} to start a file that leaves the bed.
+    message = None if _json_body().get("force") else _bed_error(path)
+    if message:
+        return jsonify({"error": message}), 400
     return jsonify({"started": _grbl().start_stream(path)})
 
 
@@ -103,6 +126,9 @@ def trace():
     path = _store().selected_path()
     if not path:
         return jsonify({"error": "Upload or select a file first"}), 400
+    message = _bed_error(path)
+    if message:
+        return jsonify({"error": message}), 400
     return jsonify({"traced": _grbl().trace_bounds(path)})
 
 
@@ -152,7 +178,9 @@ def pen_change():
 @bp.route("/pen/clean", methods=["POST"])
 def pen_clean():
     data = _json_body()
-    return jsonify({"ok": _grbl().pen_clean(data.get("x"), data.get("y"), data.get("size", 12.0))})
+    return jsonify(
+        {"ok": _grbl().pen_clean(data.get("x"), data.get("y"), data.get("size", 12.0))}
+    )
 
 
 @bp.route("/cmd", methods=["POST"])

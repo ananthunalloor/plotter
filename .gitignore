@@ -8,6 +8,7 @@ pi-server/uploads/*.nc
 firmware/*.uf2
 firmware/.grblhal-build/
 firmware/dist/
+firmware/backups/
 .DS_Store
 
 *.patch

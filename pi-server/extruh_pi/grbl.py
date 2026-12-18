@@ -9,7 +9,8 @@ from pathlib import Path
 import serial
 import serial.tools.list_ports
 
-from .config import BAUD_RATE, PICO_VID, PEN_UP_CMD, RX_BUFFER_SIZE, UART_FALLBACK
+from .alarms import describe_alarm
+from .config import BAUD_RATE, CONNECT_DELAY, PICO_VID, PEN_UP_CMD, RX_BUFFER_SIZE, UART_FALLBACK
 from .gcode import analyze_gcode, clean_line
 from .macros import pen_change_commands, pen_clean_commands, trace_commands
 
@@ -33,6 +34,10 @@ class GrblController:
         self.current_file = None
         self.total_lines = 0
         self.sent_lines = 0
+        self.job_started = 0.0  # time.monotonic() at the start of the job
+        self.paused_seconds = 0.0  # time that the job waited (pause, pen change)
+        self.last_alarm = ""  # plain text of the last ALARM:n
+        self.last_alarm_time = 0.0
 
         self.in_flight_lengths = collections.deque()
         self.in_flight_bytes = 0
@@ -66,7 +71,7 @@ class GrblController:
                 if port:
                     try:
                         ser = serial.Serial(port, BAUD_RATE, timeout=0.1)
-                        time.sleep(1.0)
+                        time.sleep(CONNECT_DELAY)
                         ser.reset_input_buffer()
                         with self.buf_cond:
                             self.ser = ser
@@ -111,6 +116,8 @@ class GrblController:
                     continue
                 if line.startswith("<") and line.endswith(">"):
                     self._parse_status(line)
+                elif line.startswith("ALARM:"):
+                    self._on_alarm(line)
                 elif line == "ok" or line.startswith("error:"):
                     with self.buf_cond:
                         if self.in_flight_lengths:
@@ -125,9 +132,29 @@ class GrblController:
                 self._disconnect()
                 break
 
+    def _on_alarm(self, line: str):
+        try:
+            self.last_alarm = describe_alarm(int(line[6:].strip()))
+        except ValueError:
+            self.last_alarm = line
+        self.last_alarm_time = time.monotonic()
+        self.log(f"{line}  {self.last_alarm}")
+
+    def eta_seconds(self) -> int | None:
+        """The time left for the job, from the speed so far. None if it is too early to know."""
+        if not self.streaming or self.sent_lines < 20 or self.total_lines <= 0:
+            return None
+        active = time.monotonic() - self.job_started - self.paused_seconds
+        if active <= 0:
+            return None
+        return int(active / self.sent_lines * (self.total_lines - self.sent_lines))
+
     def _parse_status(self, line: str):
         parts = line[1:-1].split("|")
         self.state = parts[0]
+        # A status that was sent just before the alarm can arrive after it. Wait 1 s.
+        if not self.state.startswith("Alarm") and time.monotonic() - self.last_alarm_time > 1.0:
+            self.last_alarm = ""
         for p in parts[1:]:
             if p.startswith("MPos:"):
                 vals = [float(x) for x in p[5:].split(",")[:3]]
@@ -158,21 +185,53 @@ class GrblController:
             except Exception as e:
                 self.log(f"RT send error: {e}")
 
+    def _write_line(self, line: str, wait: float | None = 10.0, stoppable: bool = False) -> bool:
+        """Write one line to grblHAL and count it in the receive buffer.
+
+        Every line goes out here: the job, the console and the pen buttons.
+        The count goes down when grblHAL sends ok or error for the line.
+        Wait up to `wait` seconds (None = no limit) until the line fits in the buffer.
+        If stoppable is True, an abort ends the wait.
+        """
+        payload = (line.strip() + "\n").encode("ascii", errors="ignore")
+        size = len(payload)
+        deadline = None if wait is None else time.monotonic() + wait
+        with self.buf_cond:
+            # A line that is longer than the buffer goes out alone. Else it would wait for ever.
+            while self.in_flight_bytes and self.in_flight_bytes + size > RX_BUFFER_SIZE:
+                if not self.connected or (stoppable and self.abort_flag):
+                    return False
+                step = 0.1 if deadline is None else min(0.1, deadline - time.monotonic())
+                if step <= 0:
+                    return False
+                self.buf_cond.wait(timeout=step)
+            if not self.connected or not self.ser or (stoppable and self.abort_flag):
+                return False
+            try:
+                with self.write_lock:
+                    self.ser.write(payload)
+            except Exception as e:
+                self.log(f"TX error: {e}")
+                return False
+            self.in_flight_lengths.append(size)
+            self.in_flight_bytes += size
+        return True
+
     def send_immediate(self, gcode: str) -> bool:
+        """Send one line now (it waits if the buffer is full). Return False if it was not sent."""
         if not self.connected or not self.ser:
             return False
-        try:
-            with self.write_lock:
-                self.ser.write((gcode.strip() + "\n").encode("ascii"))
-            self.log(f"TX: {gcode.strip()}")
-            return True
-        except Exception as e:
-            self.log(f"TX error: {e}")
+        if not self._write_line(gcode):
+            self.log(f"TX failed (buffer full or link lost): {gcode.strip()}")
             return False
+        self.log(f"TX: {gcode.strip()}")
+        return True
 
-    def _send_all(self, cmds: list[str]):
+    def _send_all(self, cmds: list[str]) -> bool:
         for c in cmds:
-            self.send_immediate(c)
+            if not self.send_immediate(c):
+                return False
+        return True
 
     def emergency_abort(self):
         self.abort_flag = True
@@ -200,8 +259,7 @@ class GrblController:
             f"Tracing bounds for {filepath.name}: "
             f"X[{bounds['min_x']}..{bounds['max_x']}] Y[{bounds['min_y']}..{bounds['max_y']}]"
         )
-        self._send_all(trace_commands(bounds))
-        return True
+        return self._send_all(trace_commands(bounds))
 
     def pen_change(self, x: float | None = None, y: float | None = None) -> bool:
         """Lock steppers, lift pen, and park at accessible pen-swap position."""
@@ -209,8 +267,7 @@ class GrblController:
             return False
         px, py, cmds = pen_change_commands(x, y)
         self.log(f"Pen Change: parking at X{px:.1f} Y{py:.1f} (steppers locked)")
-        self._send_all(cmds)
-        return True
+        return self._send_all(cmds)
 
     def pen_clean(self, x: float | None = None, y: float | None = None, size: float = 12.0) -> bool:
         """Move to clean/prime zone and draw a small zigzag to get ink flowing."""
@@ -218,8 +275,7 @@ class GrblController:
             return False
         cx, cy, w, cmds = pen_clean_commands(x, y, size)
         self.log(f"Pen Clean: priming at X{cx:.1f} Y{cy:.1f} ({w:.0f}mm zigzag)")
-        self._send_all(cmds)
-        return True
+        return self._send_all(cmds)
 
     # --- Stream a file ------------------------------------------------------
 
@@ -229,9 +285,37 @@ class GrblController:
         self.current_file = filepath.name
         self.abort_flag = False
         self.paused = False
+        self.job_started = time.monotonic()
+        self.paused_seconds = 0.0
         self.streaming = True
         threading.Thread(target=self._stream_worker, args=(filepath,), daemon=True).start()
         return True
+
+    def _wait_until_idle(self, timeout: float = 300.0):
+        """Wait until grblHAL has done every line sent and reports Idle (or Alarm)."""
+        end = time.monotonic() + timeout
+        while time.monotonic() < end and self.connected and not self.abort_flag:
+            with self.buf_cond:
+                all_done = self.in_flight_bytes == 0
+            if all_done:
+                time.sleep(0.4)  # The status comes 4 times each second. Wait for a new one.
+                if self.state.startswith(("Idle", "Alarm")):
+                    return
+            else:
+                time.sleep(0.1)
+
+    def _pen_change_pause(self):
+        """Park the pen. Wait until the machine stops. Then wait for the user to click Resume."""
+        self.log("PEN CHANGE (M0): parking the pen")
+        self.pen_change()
+        self._wait_until_idle()
+        if self.abort_flag or not self.connected:
+            return
+        self.paused = True
+        self.log("PEN CHANGE PAUSE (M0): swap the pen, then click Resume")
+        while self.paused and not self.abort_flag and self.connected:
+            time.sleep(0.1)
+            self.paused_seconds += 0.1
 
     def _stream_worker(self, filepath: Path):
         self.log(f"Streaming started: {filepath.name}")
@@ -249,29 +333,16 @@ class GrblController:
                 if self.abort_flag or not self.connected:
                     break
                 if line.upper().startswith("M0") and (len(line) == 2 or not line[2].isdigit()):
-                    self.paused = True
-                    self.log("PEN CHANGE PAUSE (M0): Swap pen and click Resume (~)")
-                    self.pen_change()
+                    # The server does the pause. M0 does not go to grblHAL: it would hold
+                    # the machine a second time, and the user would have to press Resume twice.
+                    self._pen_change_pause()
+                    self.sent_lines += 1
+                    continue
                 while self.paused and not self.abort_flag:
                     time.sleep(0.1)
-
-                payload = (line + "\n").encode("ascii")
-                plen = len(payload)
-
-                with self.buf_cond:
-                    while (
-                        self.in_flight_bytes + plen > RX_BUFFER_SIZE
-                        and not self.abort_flag
-                        and self.connected
-                    ):
-                        self.buf_cond.wait(timeout=0.1)
-                    if self.abort_flag or not self.connected:
-                        break
-                    with self.write_lock:
-                        self.ser.write(payload)
-                    self.in_flight_lengths.append(plen)
-                    self.in_flight_bytes += plen
-
+                    self.paused_seconds += 0.1
+                if not self._write_line(line, wait=None, stoppable=True):
+                    break
                 self.sent_lines += 1
 
             self.log("Streaming finished." if not self.abort_flag else "Streaming aborted.")

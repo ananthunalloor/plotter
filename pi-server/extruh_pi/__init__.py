@@ -2,20 +2,31 @@
 
 from pathlib import Path
 
-from flask import Flask
+from flask import Flask, jsonify
 
+from .config import MAX_UPLOAD_MB
 from .grbl import GrblController
 from .jobs import UploadStore
 from .routes import bp
 
 
-def create_app(grbl: GrblController | None = None, store: UploadStore | None = None) -> Flask:
+def create_app(
+    grbl: GrblController | None = None, store: UploadStore | None = None
+) -> Flask:
     """Make the web app.
 
     Without arguments, the app makes its own controller and starts it.
     A test can give a controller. The test then starts it, or not.
     """
     app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
+
+    @app.errorhandler(413)
+    def too_large(_error):
+        return jsonify(
+            {"error": f"The file is too large. The limit is {MAX_UPLOAD_MB} MB."}
+        ), 413
+
     app.extensions["store"] = store or UploadStore()
     if grbl is None:
         grbl = GrblController()

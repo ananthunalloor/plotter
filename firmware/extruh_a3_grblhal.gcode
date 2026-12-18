@@ -15,9 +15,14 @@ $140=800        ; X RMS current (mA)
 $141=800        ; Y RMS current (mA)
 $150=16         ; X microstepping
 $151=16         ; Y microstepping
-$200=50         ; X hold current (%)
-$201=50         ; Y hold current (%)
+$200=80         ; X StallGuard4 fast (seek) threshold. Tune with $HX. Higher = stops sooner.
+$201=80         ; Y StallGuard4 fast (seek) threshold. Tune with $HY.
+$210=50         ; X hold current (%)
+$211=50         ; Y hold current (%)
+$220=80         ; X StallGuard4 slow (feed) threshold. Start with the same value as $200.
+$221=80         ; Y StallGuard4 slow (feed) threshold.
 $22=1           ; Enable homing
+; $5=3          ; Limit invert. DIAG goes HIGH on a stall. Try this if homing alarms at once or never stops.
 $23=3           ; Homing dir mask (X-, Y-)
 $24=600.000     ; Homing locate feed (mm/min)
 $25=1800.000    ; Homing search seek (mm/min)
@@ -25,8 +30,6 @@ $27=3.000       ; Homing pull-off (mm)
 $44=1           ; Homing cycle 1: X only
 $45=2           ; Homing cycle 2: Y only (sequential for H-Bot)
 $46=0           ; Homing cycle 3: disabled
-$210=80         ; X StallGuard4 threshold (tune via $HX)
-$211=80         ; Y StallGuard4 threshold (tune via $HY)
 $20=0           ; Soft limits OFF until homing is verified, then set $20=1
 $30=255         ; Max servo S value
 $31=0           ; Min servo S value
