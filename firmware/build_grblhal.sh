@@ -275,6 +275,16 @@ write_config() {
 
     [[ -f "${cfg}.orig" ]] || cp "$cfg" "${cfg}.orig"
 
+    # The driver CMakeLists removes PICO_BOARD from the cache at the end. When CMake
+    # configures again by itself (during "cmake --build"), PICO_BOARD falls back to
+    # "pico" and clashes with the cached PICO_PLATFORM of a Pico 2 build folder.
+    # Keep PICO_BOARD in the cache, so each build folder keeps its own board.
+    local cml="${DRIVER_DIR}/CMakeLists.txt"
+    if grep -q '^[[:space:]]*unset(PICO_BOARD CACHE)' "$cml"; then
+        [[ -f "${cml}.orig" ]] || cp "$cml" "${cml}.orig"
+        grep -v '^[[:space:]]*unset(PICO_BOARD CACHE)' "${cml}.orig" > "$cml"
+    fi
+
     cat > "$cfg" <<EOF
 /*
  * my_machine.h - ExtruH A3 pen plotter
