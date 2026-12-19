@@ -1,0 +1,39 @@
+"""The two objects that all parts of the app share: the machine and the screen state."""
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from imgui_bundle import portable_file_dialogs as pfd
+
+from .controller import DirectSerialController
+from .gcode import LoadedGCode
+
+
+@dataclass
+class FallbackPickerState:
+    active: bool = False
+    current_dir: Path = field(default_factory=Path.home)
+    selected_name: str = ""
+
+
+@dataclass
+class UIState:
+    ports: list[str] = field(default_factory=list)
+    selected_port_idx: int = 0
+    step_mm: float = 10.0
+    jog_feed: int = 2500
+    square_size: float = 50.0
+    pen_down_test: bool = False
+    show_travels: bool = True
+    force_plot: bool = False  # Plot even if the G-code goes outside the bed
+    raw_cmd: str = ""
+    copy_feedback_until: float = 0.0
+    last_port_scan: float = 0.0
+    gcode: LoadedGCode = field(default_factory=LoadedGCode)
+    open_dialog: pfd.open_file | None = None
+    picker: FallbackPickerState = field(default_factory=FallbackPickerState)
+    dialog_busy: bool = False
+
+
+ctrl = DirectSerialController()
+ui = UIState()

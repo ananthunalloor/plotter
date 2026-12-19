@@ -22,7 +22,7 @@
 
 // CHECK YOUR SHIELD: on many V4 boards the microstep jumpers do NOT work (full step).
 // Test: send "G91 G1 X10 F600". If the head moves 160 mm, set MICROSTEPS to 1.
-#define MICROSTEPS        1
+#define MICROSTEPS        16
 #define STEPS_PER_MM      (200.0f * MICROSTEPS / (20 * 2.0f)) // 1.8 deg motor, 20T GT2
 
 #define MAX_X_MM          420.0f // A3 safety limit X (mm)

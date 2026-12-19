@@ -1,0 +1,24 @@
+"""Settings and limits of the motion tester."""
+
+import re
+
+BAUD_RATE = 115200
+PEN_UP_CMD = "M3 S120"
+PEN_DOWN_CMD = "M3 S40"
+BED_WIDTH = 420.0
+BED_HEIGHT = 297.0
+BED_TOLERANCE = 0.5  # mm outside the bed that a plot may go (rounding in the G-code)
+PEN_CHANGE_POS = (210.0, 10.0)  # Front-center position, easy to reach
+PEN_CHANGE_FEED = 4000  # mm/min to the pen change position
+MAX_FILE_MB = 20  # Larger G-code files are not loaded
+ETA_MIN_LINES = 20  # Lines to send before the time left is shown
+BOOT_WAIT_S = 2.5  # Max wait for the Nano to restart after the port opens
+ACK_IDLE_TIMEOUT_S = 30.0  # Machine is idle but sends no "ok": the reply is lost
+REALTIME_CMDS = ("?", "!", "~")
+GCODE_SUFFIXES = (".gcode", ".nc", ".gc")
+PREVIEW_MIN_MM = 0.7  # Shorter preview segments are merged (keeps big files fast)
+NANO_LINE_MAX = 95  # Longest line the Nano firmware accepts (spaces removed)
+NANO_G_CODES = {0, 1, 4, 10, 17, 20, 21, 40, 49, 54, 61, 80, 90, 91, 92, 92.1, 94}
+
+WORD_RE = re.compile(r"([A-Z])\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))")
+DWELL_RE = re.compile(r"G0?4(?![\d.]).*?P\s*(\d+(?:\.\d*)?|\.\d+)")

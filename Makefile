@@ -1,6 +1,6 @@
 # Common jobs for the ExtruH plotter. Run `make` to see the list.
 .DEFAULT_GOAL := help
-.PHONY: help pi pi-dev desktop css css-watch fw fw-pico fw-pico2 push-config \
+.PHONY: help pi pi-dev desktop motion css css-watch fw fw-pico fw-pico2 push-config \
         lint fmt requirements check-requirements check
 
 help: ## Show this list
@@ -16,6 +16,9 @@ pi-dev: ## Run the Pi server with the Flask test server
 
 desktop: ## Run the desktop app
 	cd desktop-app && uv run main.py
+
+motion: ## Run the motion tester (motors over USB, no Pi needed)
+	cd tools/motion-tester && uv run main.py
 
 # --- Pi server page (Tailwind) -----------------------------------------
 pi-server/node_modules:

@@ -39,6 +39,11 @@ extruh-a3-plotter/
 │   ├── pyproject.toml              # uv dependencies (imgui-bundle, vpype, vpype-gcode, vpype-occult)
 │   ├── main.py                     # Starts the desktop SVG-to-GCode generator
 │   └── extruh/                     # App code: G-code, vpype pipeline, Pi client, GUI windows
+├── tools/
+│   └── motion-tester/              # Motor test app for a laptop (USB to the Nano or Pico, no Pi)
+│       ├── main.py                 # Starts the motion tester (make motion)
+│       ├── pyproject.toml          # uv project (imgui-bundle, pyserial)
+│       └── extruh_motion/          # App code: serial link, G-code, jog and tests, GUI panels
 ├── scripts/
 │   ├── setup_pi.sh                 # Pi Zero W OS, UART, venv & systemd setup
 │   ├── push_grbl_config.sh         # Streams firmware/extruh_a3_grblhal.gcode to Pico 2
