@@ -1,11 +1,16 @@
 ; ExtruH A3 Pen Plotter - grblHAL RP2350 + 2x TMC2209 UART + SG90 Servo
-$100=80.000     ; X steps/mm (1.8 deg, 1/16 microstep, 20T GT2)
-$101=80.000     ; Y steps/mm
+; Microsteps: 256. Steps/mm = 200 steps x 256 / 40 mm per turn (20T GT2) = 1280.
+; Change $150/$151 and $100/$101 together. $100/$101 must follow the microsteps.
+$0=2            ; Step pulse (us). The default is too long for the step rate of 256 microsteps.
+$100=1280.000   ; X steps/mm (1.8 deg, 1/256 microstep, 20T GT2)
+$101=1280.000   ; Y steps/mm
 $102=80.000     ; Z steps/mm (dummy)
 $130=425.000    ; X max travel (mm)
 $131=305.000    ; Y max travel (mm)
-$110=6000.000   ; X max rate (mm/min)
-$111=6000.000   ; Y max rate (mm/min)
+; The Pico must make up to (X rate + Y rate) / 60 x 1280 = 192 kHz steps at these rates (H-Bot).
+; push_grbl_config.sh prints this number. Raise the rates only after a test of the real machine.
+$110=4500.000   ; X max rate (mm/min)
+$111=4500.000   ; Y max rate (mm/min)
 $120=250.000    ; X accel (mm/sec^2)
 $121=250.000    ; Y accel (mm/sec^2)
 $1=255          ; Lock steppers when idle (multi-color registration)
@@ -13,8 +18,8 @@ $338=3          ; Enable TMC2209 UART on X+Y
 $339=3          ; Enable Sensorless Homing on X+Y
 $140=800        ; X RMS current (mA)
 $141=800        ; Y RMS current (mA)
-$150=16         ; X microstepping
-$151=16         ; Y microstepping
+$150=256        ; X microstepping (TMC2209 MRES 0 = native 256 microsteps)
+$151=256        ; Y microstepping
 $200=80         ; X StallGuard4 fast (seek) threshold. Tune with $HX. Higher = stops sooner.
 $201=80         ; Y StallGuard4 fast (seek) threshold. Tune with $HY.
 $210=50         ; X hold current (%)

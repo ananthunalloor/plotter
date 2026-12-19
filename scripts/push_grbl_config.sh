@@ -196,6 +196,28 @@ with serial.Serial(port, 115200, timeout=0.5) as ser:
         elif not same(expected, new[number]):
             wrong.append(f"${number}: file {expected}, Pico {new[number]}")
 
+# 5. Step rate check. The H-Bot moves one motor with X + Y. grblHAL makes at most
+#    1 / ($0 + $29 + 2 us) steps each second, and a Pico makes fewer than that.
+def number_of(settings, n):
+    try:
+        return float(settings[n])
+    except (KeyError, ValueError):
+        return None
+
+
+steps = [number_of(new, 100), number_of(new, 101)]
+rates = [number_of(new, 110), number_of(new, 111)]
+pulse = number_of(new, 0)
+if None not in steps + rates and pulse is not None:
+    delay = number_of(new, 29) or 0.0
+    worst = (rates[0] + rates[1]) / 60.0 * max(steps)
+    limit = 1e6 / (pulse + delay + 2.0)
+    print(f"==> Most steps each second at the max rates: {worst / 1000:.0f} kHz. "
+          f"Limit of the pulse settings: {limit / 1000:.0f} kHz.")
+    if worst > 0.8 * limit:
+        print("[WARN] This is too close to the limit. Lower $110/$111, or use fewer microsteps")
+        print("       with a smaller $100/$101, or set a shorter step pulse with $0 (minimum 1).")
+
 if errors:
     print("\n[ERROR] The Pico rejected these commands:")
     for item in errors:

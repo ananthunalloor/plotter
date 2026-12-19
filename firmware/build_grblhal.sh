@@ -51,7 +51,7 @@ JOBS=""
 COREXY=1                        # The ExtruH is an H-Bot, so CoreXY kinematics are on
 MOTOR_CURRENT=800               # mA RMS (default of $140/$141)
 HOLD_PERCENT=50                 # Hold current in % (default of $210/$211)
-MICROSTEPS=16                   # Default of $150/$151
+MICROSTEPS=256                  # Default of $150/$151. 256 = native TMC2209 resolution (MRES 0)
 R_SENSE=110                     # mOhm. 110 = normal TMC2209 modules (BigTreeTech, Watterott)
 STEALTHCHOP=1                   # StallGuard4 of the TMC2209 needs StealthChop
 REFRESH=0
@@ -153,7 +153,8 @@ for pair in "current:${MOTOR_CURRENT}" "hold:${HOLD_PERCENT}" "microsteps:${MICR
 done
 (( MOTOR_CURRENT >= 100 && MOTOR_CURRENT <= 2000 )) || die "--current must be 100..2000 mA."
 (( HOLD_PERCENT >= 5 && HOLD_PERCENT <= 100 ))      || die "--hold must be 5..100 percent."
-(( MICROSTEPS >= 1 && MICROSTEPS <= 256 ))          || die "--microsteps must be 1..256."
+(( MICROSTEPS >= 1 && MICROSTEPS <= 256 && (MICROSTEPS & (MICROSTEPS - 1)) == 0 )) \
+    || die "--microsteps must be 1, 2, 4, 8, 16, 32, 64, 128 or 256."
 [[ "$STEALTHCHOP" == "0" || "$STEALTHCHOP" == "1" ]] || die "--stealthchop must be 0 or 1."
 
 if [[ -z "$JOBS" ]]; then
