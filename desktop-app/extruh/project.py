@@ -11,7 +11,7 @@ import os
 from dataclasses import fields
 from pathlib import Path
 
-from .constants import MAX_PASSES
+from .constants import MARGIN_FIELDS, MAX_PASSES, MAX_SPEED, MIN_SPEED
 from .models import PlotterConfig, sanitize_config
 
 FORMAT = "extruh-project"
@@ -20,7 +20,7 @@ EXTENSION = ".extruh"
 
 # Not saved with the other settings. The SVG path and the passes have their own entry.
 # The output folder and the Pi address belong to the computer.
-SKIP = {"svg_path", "output_dir", "pi_server_url", "layer_repeats"}
+SKIP = {"svg_path", "output_dir", "pi_server_url", "layer_repeats", "layer_speeds"}
 
 
 # ---------------------------------------------------------------------------
@@ -33,6 +33,10 @@ def settings_to_dict(cfg: PlotterConfig) -> dict:
 def apply_settings(cfg: PlotterConfig, data: dict) -> list[str]:
     """Copy saved values into cfg. Returns the names of the values that were not used."""
     unused = []
+    old_margin = data.get("margin_mm")  # Older files have one margin for all sides
+    if isinstance(old_margin, (int, float)) and not isinstance(old_margin, bool):
+        if not any(name in data for name in MARGIN_FIELDS):
+            data = {**data, **dict.fromkeys(MARGIN_FIELDS, float(old_margin))}
     for f in fields(cfg):
         if f.name in SKIP or f.name not in data:
             continue
@@ -81,6 +85,7 @@ def encode(
         "settings": settings_to_dict(cfg),
         "layer_order": [int(i) for i in layer_order],
         "layer_repeats": {str(i): int(n) for i, n in cfg.layer_repeats.items()},
+        "layer_speeds": {str(i): int(n) for i, n in cfg.layer_speeds.items()},
         "layer_colors": {
             str(i): [float(v) for v in c] for i, c in layer_colors.items()
         },
@@ -123,6 +128,19 @@ def layer_repeats_from(data: dict) -> dict[int, int]:
         except (TypeError, ValueError):
             continue  # Skip a bad entry. The other entries stay.
     return repeats
+
+
+def layer_speeds_from(data: dict) -> dict[int, int]:
+    speeds = {}
+    saved = data.get("layer_speeds")
+    for key, value in saved.items() if isinstance(saved, dict) else ():
+        try:
+            percent = int(value)
+            if percent != 100 and not isinstance(value, bool):
+                speeds[int(key)] = max(MIN_SPEED, min(percent, MAX_SPEED))
+        except (TypeError, ValueError):
+            continue  # Skip a bad entry. The other entries stay.
+    return speeds
 
 
 def layer_colors_from(data: dict) -> dict[int, tuple]:

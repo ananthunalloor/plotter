@@ -71,12 +71,17 @@ def page_fits_bed(cfg) -> bool:
     )
 
 
+def margins(cfg) -> tuple[float, float, float, float]:
+    """Left, top, right and bottom margin in mm. Top and bottom are as on the screen."""
+    return cfg.margin_left, cfg.margin_top, cfg.margin_right, cfg.margin_bottom
+
+
 def draw_rect(cfg) -> Rect | None:
     """The page without its margin, limited to the bed. None if nothing is left."""
     x0, y0, x1, y1 = page_rect(cfg)
-    m = cfg.margin_mm
-    x0, y0 = max(x0 + m, 0.0), max(y0 + m, 0.0)
-    x1, y1 = min(x1 - m, cfg.bed_width), min(y1 - m, cfg.bed_height)
+    left, top, right, bottom = margins(cfg)
+    x0, y0 = max(x0 + left, 0.0), max(y0 + bottom, 0.0)
+    x1, y1 = min(x1 - right, cfg.bed_width), min(y1 - top, cfg.bed_height)
     if x1 - x0 < 1.0 or y1 - y0 < 1.0:
         return None
     return x0, y0, x1, y1
@@ -223,7 +228,7 @@ def signature(cfg) -> tuple:
     return (
         cfg.svg_path,
         tuple(round(v, 3) for v in page_rect(cfg)),
-        round(cfg.margin_mm, 3),
+        tuple(round(m, 3) for m in margins(cfg)),
         round(cfg.bed_width, 3),
         round(cfg.bed_height, 3),
         cfg.auto_fit,
@@ -232,6 +237,7 @@ def signature(cfg) -> tuple:
         round(cfg.art_dx, 3),
         round(cfg.art_dy, 3),
         repeats_key(cfg),
+        speeds_key(cfg),
     )
 
 
@@ -277,3 +283,18 @@ def crop_steps(cfg) -> list[str]:
         f"{x1 - x0:.4f}mm",
         f"{y1 - y0:.4f}mm",
     ]
+
+
+def speeds_key(cfg) -> tuple:
+    """The layers with a speed other than 100 %, as sorted (layer, percent) pairs."""
+    return tuple(sorted((k, v) for k, v in cfg.layer_speeds.items() if v != 100))
+
+
+def speed_percent(cfg, layer_id: int | None) -> int:
+    return 100 if layer_id is None else cfg.layer_speeds.get(layer_id, 100)
+
+
+def layer_feed(cfg, layer_id: int | None) -> int:
+    """The draw feed (mm/min) of one SVG layer. None is a G-code file: it has 100 %."""
+    feed = round(cfg.draw_feed * speed_percent(cfg, layer_id) / 100.0)
+    return max(100, min(20000, feed))

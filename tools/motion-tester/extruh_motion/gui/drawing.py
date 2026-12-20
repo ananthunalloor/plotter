@@ -3,7 +3,7 @@
 from imgui_bundle import imgui
 
 from ..actions import start_gcode_plot
-from ..constants import BED_HEIGHT, BED_WIDTH
+from ..constants import BED_HEIGHT, BED_WIDTH, SPEED_MAX, SPEED_MIN
 from ..gcode import check_bed
 from ..util import format_duration
 from ..files import trigger_load_gcode
@@ -58,7 +58,7 @@ def draw_gcode_panel():
         text_colored_wrapped(orange, "Paused. Click Resume to continue.")
     for warning in g.warnings:
         text_colored_wrapped(orange, warning)
-    problem = check_bed(g, (ctrl.wco[0], ctrl.wco[1]))
+    problem = check_bed(g, (ctrl.wco[0], ctrl.wco[1]), margins=ui.margins())
     if problem:
         text_colored_wrapped(orange, problem)
         imgui.begin_disabled(ctrl.streaming)
@@ -68,7 +68,84 @@ def draw_gcode_panel():
         ui.force_plot = False
 
     _, ui.show_travels = imgui.checkbox("Show pen-up travel lines", ui.show_travels)
+    _draw_plot_options()
     draw_bed_preview()
+
+
+def _draw_plot_options():
+    """Draw speed and the safe margin of each side. A plot in progress keeps its values."""
+    if not imgui.collapsing_header(
+        "Speed and margins", imgui.TreeNodeFlags_.default_open
+    ):
+        return
+    imgui.begin_disabled(ctrl.streaming)
+    if imgui.begin_table("plot_options", 2):
+        imgui.table_setup_column("label", imgui.TableColumnFlags_.width_fixed)
+        imgui.table_setup_column("value", imgui.TableColumnFlags_.width_stretch)
+        _option_row("Draw speed (%)")
+        _, ui.draw_speed = imgui.slider_int(
+            "##draw_speed", ui.draw_speed, SPEED_MIN, SPEED_MAX
+        )
+        ui.draw_speed = max(SPEED_MIN, min(SPEED_MAX, ui.draw_speed))
+        _option_row("Limit (0 = off)")
+        _, ui.max_draw_feed = imgui.input_int("##max_feed", ui.max_draw_feed, 100, 500)
+        ui.max_draw_feed = max(0, min(20000, ui.max_draw_feed))
+        if imgui.is_item_hovered():
+            imgui.set_tooltip("Highest draw feed in mm/min. The wizard can set it.")
+        _draw_margin_rows()
+        imgui.end_table()
+    imgui.end_disabled()
+
+
+def _option_row(label: str):
+    imgui.table_next_row()
+    imgui.table_next_column()
+    imgui.align_text_to_frame_padding()
+    imgui.text(label)
+    imgui.table_next_column()
+    imgui.set_next_item_width(-1)
+
+
+def _draw_margin_rows():
+    """One safe margin for all sides, or one for each side (left, top, right, bottom)."""
+    names = ("margin_left", "margin_top", "margin_right", "margin_bottom")
+    values = [getattr(ui, name) for name in names]
+    linked = ui.margins_linked and max(values) - min(values) < 0.05
+    _option_row("Margins (mm)")
+    changed, linked = imgui.checkbox("Same on all sides##margins_linked", linked)
+    if changed:
+        ui.margins_linked = linked
+        if linked:  # Use the left value for all sides
+            for name in names:
+                setattr(ui, name, ui.margin_left)
+    if linked:
+        _option_row("All sides")
+        changed, value = imgui.input_float(
+            "##margin_all", ui.margin_left, 1.0, format="%.1f"
+        )
+        if changed:
+            for name in names:
+                setattr(ui, name, value)
+    else:
+        half = (
+            imgui.get_content_region_avail().x - imgui.get_style().item_spacing.x
+        ) / 2
+        for pair in (
+            (("Left", "margin_left"), ("Top", "margin_top")),
+            (("Right", "margin_right"), ("Bottom", "margin_bottom")),
+        ):
+            _option_row("")
+            for index, (label, name) in enumerate(pair):
+                imgui.set_next_item_width(half)
+                _, value = imgui.input_float(
+                    f"##{name}", getattr(ui, name), 0.0, 0.0, f"{label} %.1f"
+                )
+                setattr(ui, name, value)
+                if index == 0:
+                    imgui.same_line()
+    for name in names:  # Keep a margin in a range that leaves room on the bed
+        side = BED_HEIGHT if name in ("margin_top", "margin_bottom") else BED_WIDTH
+        setattr(ui, name, max(0.0, min(getattr(ui, name), side / 2 - 5.0)))
 
 
 def draw_bed_preview():
@@ -119,6 +196,15 @@ def draw_bed_preview():
             1.3 if is_draw else 0.8,
         )
     dl.pop_clip_rect()
+
+    # Safe area: the bed without the margins
+    left, top, right, bottom = ui.margins()
+    if any(ui.margins()):
+        dl.add_rect(
+            point(left, bottom),
+            point(BED_WIDTH - right, BED_HEIGHT - top),
+            color(0.96, 0.68, 0.20, 0.55),
+        )
 
     # Border, X (red) and Y (green) axes
     dl.add_rect(low, high, color(0.24, 0.28, 0.35))

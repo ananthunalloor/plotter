@@ -228,7 +228,7 @@ def gui_viewport():
         imgui.ImVec2(corner.x + 14, corner.y + 4), color(t["text_dim"]), page_text(cfg)
     )
     area = placement.draw_rect(cfg)
-    if vp.show_margins and area and cfg.margin_mm > 0:
+    if vp.show_margins and area and any(placement.margins(cfg)):
         dl.add_rect(
             to_screen(area[0], area[3]),
             to_screen(area[2], area[1]),

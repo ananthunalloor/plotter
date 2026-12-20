@@ -4,7 +4,13 @@ from imgui_bundle import imgui
 
 from .. import placement
 from ..colors import LAYER_PALETTE, hex_to_rgba
-from ..constants import MAX_PASSES, OCCULT_AVAILABLE
+from ..constants import (
+    MARGIN_FIELDS,
+    MAX_PASSES,
+    MAX_SPEED,
+    MIN_SPEED,
+    OCCULT_AVAILABLE,
+)
 from ..files import trigger_browse
 from ..models import PlotterConfig
 from ..pi_client import pi_post_worker
@@ -83,7 +89,7 @@ def page_tab(cfg: PlotterConfig):
         if not full_bed:
             _number("Left (mm)", "page_x", 5.0)
             _number("Bottom (mm)", "page_y", 5.0)
-        _number("Margin (mm)", "margin_mm", 1.0)
+        _margin_rows(cfg)
         imgui.end_table()
 
     if not full_bed:
@@ -112,17 +118,53 @@ def page_tab(cfg: PlotterConfig):
         imgui.end_table()
 
 
+def _margin_rows(cfg: PlotterConfig):
+    """One margin for all sides, or one for each side."""
+    values = [getattr(cfg, name) for name in MARGIN_FIELDS]
+    same = max(values) - min(values) < 0.05
+    form_row("Margins")
+    linked = state.margins_linked and same  # Different values cannot be linked
+    changed, linked = imgui.checkbox("Same on all sides##margins_linked", linked)
+    if changed:
+        state.margins_linked = linked
+        if linked:  # Use the left value for all sides
+            for name in MARGIN_FIELDS:
+                setattr(cfg, name, cfg.margin_left)
+    if linked:
+        form_row("All sides (mm)")
+        changed, value = imgui.input_float(
+            "##margin_all", cfg.margin_left, 1.0, format="%.1f"
+        )
+        if changed:
+            for name in MARGIN_FIELDS:
+                setattr(cfg, name, value)
+        return
+    for label, name in (
+        ("Left (mm)", "margin_left"),
+        ("Top (mm)", "margin_top"),
+        ("Right (mm)", "margin_right"),
+        ("Bottom (mm)", "margin_bottom"),
+    ):
+        _number(label, name, 1.0)
+
+
 def passes_section(cfg: PlotterConfig):
-    """One number for each SVG layer: how many times the pen draws it."""
+    """Two numbers for each SVG layer: the passes and the draw speed."""
     art = state.art
     if art is None or not art.layer_ids:
         return
-    imgui.separator_text("Passes")
+    imgui.separator_text("Passes and speed")
     muted(
-        "More passes put more ink on the paper. Click Generate G-Code again after a change."
+        "More passes put more ink on the paper. A lower speed also does this. "
+        "100 % is the Draw feed of the Servo tab. "
+        "Click Generate G-Code again after a change."
     )
-    if not begin_form("passes_form"):
+    if not imgui.begin_table("passes_form", 3):
         return
+    imgui.table_setup_column("Layer", imgui.TableColumnFlags_.width_fixed)
+    imgui.table_setup_column("Passes", imgui.TableColumnFlags_.width_stretch)
+    imgui.table_setup_column("Speed (%)", imgui.TableColumnFlags_.width_stretch)
+    imgui.table_headers_row()
     size = imgui.get_frame_height()
     for index, (layer_id, (color_text, _)) in enumerate(zip(art.layer_ids, art.layers)):
         rgba = (color_text and hex_to_rgba(color_text)) or LAYER_PALETTE[
@@ -153,6 +195,17 @@ def passes_section(cfg: PlotterConfig):
                 cfg.layer_repeats[layer_id] = value
             else:
                 cfg.layer_repeats.pop(layer_id, None)
+        imgui.table_next_column()
+        imgui.set_next_item_width(-1)
+        changed, value = imgui.input_int(
+            f"##speed{layer_id}", cfg.layer_speeds.get(layer_id, 100), 10, 10
+        )
+        if changed:
+            value = max(MIN_SPEED, min(MAX_SPEED, value))
+            if value != 100:
+                cfg.layer_speeds[layer_id] = value
+            else:
+                cfg.layer_speeds.pop(layer_id, None)
     imgui.end_table()
 
 

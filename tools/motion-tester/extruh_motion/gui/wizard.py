@@ -1,10 +1,10 @@
-"""The calibration wizard: directions, then the steps per mm of X, Y and the pen lift."""
+"""The calibration wizard: directions, steps per mm of X, Y and the pen lift, speed."""
 
 import time
 
 from imgui_bundle import imgui
 
-from ..actions import apply_calibration, wizard_move
+from ..actions import apply_calibration, wizard_move, wizard_speed_test
 from ..calibration import (
     SETTING_KEYS,
     Plan,
@@ -12,9 +12,19 @@ from ..calibration import (
     correction,
     pen_up_error,
     room_error,
+    speed_seconds,
+    speed_verdict,
 )
-from ..constants import CAL_DIR_MM, CAL_DISTANCES, CAL_Z_MM
-from ..state import ctrl, wizard
+from ..constants import (
+    CAL_DIR_MM,
+    CAL_DISTANCES,
+    CAL_SPEED_LOOPS,
+    CAL_SPEED_X,
+    CAL_SPEED_Y,
+    CAL_Z_MM,
+)
+from ..state import ctrl, ui, wizard
+from ..util import format_duration
 from .widgets import button_width, column_width, em, text_colored_wrapped
 
 ORANGE = imgui.ImVec4(0.96, 0.68, 0.20, 1.0)
@@ -48,7 +58,7 @@ def _steps() -> list[str]:
     names = ["Start", "Directions", "Measure X", "Measure Y"]
     if ctrl.pen_stepper:
         names.append("Pen lift")
-    return names + ["Result"]
+    return names + ["Speed", "Result"]
 
 
 def _busy() -> bool:
@@ -89,6 +99,8 @@ def _can_next(name: str) -> bool:
         return _measure_error(name[-1]) is None and not _busy()
     if name == "Pen lift":
         return _measure_error("Z") is None and not _busy()
+    if name == "Speed":
+        return not _busy()  # The test is not needed. The user may skip it.
     return True
 
 
@@ -108,6 +120,7 @@ def _draw_window():
         "Measure X": lambda: _draw_measure("X"),
         "Measure Y": lambda: _draw_measure("Y"),
         "Pen lift": _draw_pen_lift,
+        "Speed": _draw_speed,
         "Result": _draw_result,
     }[name]()
     imgui.end_child()
@@ -253,6 +266,95 @@ def _draw_pen_lift():
         _draw_typed_distance("Z", f"Move Z up {CAL_Z_MM:g} mm", CAL_Z_MM)
 
 
+def _speed_room_problem() -> str | None:
+    """Both sides of the rectangle must stay on the bed."""
+    for axis, side in (("X", CAL_SPEED_X), ("Y", CAL_SPEED_Y)):
+        problem = room_error(axis, ctrl.wpos[AXIS_INDEX[axis]], side)
+        if problem:
+            return problem
+    return None
+
+
+def _draw_speed():
+    imgui.text_wrapped(
+        f"This test finds a safe draw speed. The pen goes round a rectangle of "
+        f"{CAL_SPEED_X:g} x {CAL_SPEED_Y:g} mm, {CAL_SPEED_LOOPS} times, and must end "
+        "at the start. If the motors lose steps, it ends away from the start. "
+        "You can skip this step."
+    )
+    imgui.text_wrapped(
+        "Put the pen on a mark (tape). Do not move it by hand during the test."
+    )
+    imgui.begin_disabled(wizard.speed_ran)
+    imgui.text("Test speed (mm/min)")
+    imgui.set_next_item_width(-1)
+    _, wizard.speed_feed = imgui.input_int("##speedfeed", wizard.speed_feed, 100, 500)
+    imgui.end_disabled()
+    wizard.speed_feed = max(300, min(20000, wizard.speed_feed))
+    limit = min(ctrl.settings.get(110, 1e9), ctrl.settings.get(111, 1e9))
+    if wizard.speed_feed > limit:
+        text_colored_wrapped(
+            ORANGE,
+            f"The board limits X and Y to {limit:g} mm/min ($110, $111). "
+            "A higher test speed does not test more.",
+        )
+    if not wizard.speed_ran:
+        problem = _speed_room_problem()
+        if problem:
+            text_colored_wrapped(ORANGE, problem)
+        imgui.text(
+            f"The test takes about {format_duration(speed_seconds(wizard.speed_feed))}."
+        )
+        reason = _not_ready()
+        imgui.begin_disabled(_busy() or reason is not None or problem is not None)
+        label = f"Run test at {wizard.speed_feed} mm/min"
+        if imgui.button(label, imgui.ImVec2(button_width(label), 0)):
+            wizard_speed_test(wizard.speed_feed)
+        imgui.end_disabled()
+        if reason:
+            text_colored_wrapped(ORANGE, reason)
+        return
+    _draw_speed_result()
+
+
+def _draw_speed_result():
+    imgui.separator_text("Result")
+    if _busy():
+        imgui.text_wrapped("The pen moves. Wait until it stops.")
+        return
+    imgui.text_wrapped("How far is the pen from the start mark now? (mm)")
+    imgui.set_next_item_width(-1)
+    changed, value = imgui.input_float(
+        "##speeddrift", wizard.speed_drift or 0.0, 0.1, 1.0, "%.2f mm"
+    )
+    if changed:
+        wizard.speed_drift = value
+    if imgui.button("The pen is on the mark", imgui.ImVec2(-1, 0)):
+        wizard.speed_drift = 0.0
+    if wizard.speed_drift is None:  # The user must say it. ABORT leaves no result.
+        return
+    try:
+        result = speed_verdict(wizard.speed_feed, wizard.speed_drift)
+    except ValueError as err:
+        text_colored_wrapped(RED, str(err))
+        return
+    text_colored_wrapped(GREEN if result.ok else ORANGE, result.text)
+    if result.ok:
+        label = f"Use {result.feed} mm/min as the speed limit"
+        if imgui.button(label, imgui.ImVec2(-1, 0)):
+            ui.max_draw_feed = result.feed
+            wizard.speed_saved = result.feed
+            ctrl.log(f"[OK] Speed limit for plots: {result.feed} mm/min.")
+    elif imgui.button(f"Test again at {result.feed} mm/min", imgui.ImVec2(-1, 0)):
+        wizard.speed_feed = result.feed
+        wizard.speed_ran = False
+        wizard.speed_drift = None
+    if wizard.speed_saved is not None:
+        imgui.text_colored(
+            GREEN, f"Speed limit is {wizard.speed_saved} mm/min. Plots use it."
+        )
+
+
 def _draw_typed_distance(axis: str, back_label: str, back_distance: float):
     """The user types the distance from the ruler. The error shows at once."""
     commanded = wizard.commanded[axis]
@@ -288,6 +390,10 @@ def _draw_result():
     _draw_table(plan)
     for note in plan.notes:
         text_colored_wrapped(ORANGE, note)
+    if wizard.speed_saved is not None:
+        imgui.text_colored(
+            GREEN, f"Speed limit for plots: {wizard.speed_saved} mm/min."
+        )
 
     if wizard.applied_plan is not None:
         text_colored_wrapped(

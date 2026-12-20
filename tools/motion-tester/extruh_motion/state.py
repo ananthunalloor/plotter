@@ -27,6 +27,14 @@ class UIState:
     pen_down_test: bool = False
     show_travels: bool = True
     force_plot: bool = False  # Plot even if the G-code goes outside the bed
+    draw_speed: int = 100  # Percent of the speed in the G-code file
+    max_draw_feed: int = 0  # Highest draw feed in mm/min. 0 = no limit
+    margins_linked: bool = True  # One safe margin for all sides
+    # Safe margin on each side of the bed (mm). Top is the back (Y+).
+    margin_left: float = 0.0
+    margin_top: float = 0.0
+    margin_right: float = 0.0
+    margin_bottom: float = 0.0
     raw_cmd: str = ""
     copy_feedback_until: float = 0.0
     last_port_scan: float = 0.0
@@ -34,6 +42,10 @@ class UIState:
     open_dialog: pfd.open_file | None = None
     picker: FallbackPickerState = field(default_factory=FallbackPickerState)
     dialog_busy: bool = False
+
+    def margins(self) -> tuple[float, float, float, float]:
+        """Left, top, right and bottom safe margin of the bed (mm). Top is the back."""
+        return self.margin_left, self.margin_top, self.margin_right, self.margin_bottom
 
 
 @dataclass
@@ -46,6 +58,10 @@ class WizardState:
     commanded: dict[str, float] = field(default_factory=dict)  # axis -> test move (mm)
     measured: dict[str, float] = field(default_factory=dict)  # axis -> typed (mm)
     direction_ok: dict[str, bool] = field(default_factory=dict)
+    speed_feed: int = 2500  # Speed test: feed in mm/min
+    speed_drift: float | None = None  # Speed test: typed distance from the start mark
+    speed_ran: bool = False  # The speed test moves were sent
+    speed_saved: int | None = None  # The speed limit that the wizard set (mm/min)
     busy_until: float = 0.0  # The status report is slow: block the buttons for a moment
     settings_asked: bool = False  # $$ was sent when the wizard opened
     applied_plan: Plan | None = None  # What was sent. Kept, because $$ then changes
@@ -57,6 +73,9 @@ class WizardState:
         self.direction_ok.clear()
         self.settings_asked = False
         self.applied_plan = None
+        self.speed_drift = None
+        self.speed_ran = False
+        self.speed_saved = None
 
 
 ctrl = DirectSerialController()

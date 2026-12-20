@@ -26,6 +26,7 @@ class AppState:
     picker: FallbackPickerState = field(default_factory=FallbackPickerState)
     presets: dict[str, dict] = field(default_factory=lambda: dict(DEFAULT_PRESETS))
     preset_name_input: str = "Custom Pen"
+    margins_linked: bool = True  # Page tab: one margin for all sides
     theme_name: str = "Blender Dark"
     logs: list[str] = field(
         default_factory=lambda: [

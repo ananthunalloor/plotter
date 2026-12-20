@@ -2,7 +2,16 @@
 
 from dataclasses import dataclass, field
 
-from .constants import BED_HEIGHT, BED_WIDTH
+import math
+
+from .constants import (
+    BED_HEIGHT,
+    BED_WIDTH,
+    CAL_DRIFT_OK_MM,
+    CAL_SPEED_LOOPS,
+    CAL_SPEED_X,
+    CAL_SPEED_Y,
+)
 
 MIN_FACTOR = 0.5  # A correction below 0.5 or above 2 means a wrong measurement
 MAX_FACTOR = 2.0
@@ -110,3 +119,55 @@ def build_plan(
                 f"Nano: divide PEN_MM_PER_TURN by {factors['Z']:.4f} (pen lift)."
             )
     return plan
+
+
+# ---------------------------------------------------------------------------
+# Speed test: the pen goes round a rectangle and must end at the start mark
+# ---------------------------------------------------------------------------
+MAX_DRIFT_MM = 50.0  # More than this is not a lost-step error: the test went wrong
+
+
+@dataclass
+class SpeedResult:
+    ok: bool  # No lost steps at the tested feed
+    feed: int  # The feed to use as the speed limit (mm/min)
+    text: str
+
+
+def speed_commands(feed: int) -> list[str]:
+    """Jog moves that go round the rectangle. The pen ends where it started."""
+    loop = [
+        f"$J=G91 X{CAL_SPEED_X:.2f} F{feed}",
+        f"$J=G91 Y{CAL_SPEED_Y:.2f} F{feed}",
+        f"$J=G91 X{-CAL_SPEED_X:.2f} F{feed}",
+        f"$J=G91 Y{-CAL_SPEED_Y:.2f} F{feed}",
+    ]
+    return loop * CAL_SPEED_LOOPS
+
+
+def speed_seconds(feed: int) -> float:
+    """The time of the test, without the speed up and slow down."""
+    length = 2 * (CAL_SPEED_X + CAL_SPEED_Y) * CAL_SPEED_LOOPS
+    return length / max(1, feed) * 60.0
+
+
+def speed_verdict(feed: int, drift: float) -> SpeedResult:
+    """drift: how far the pen ended from the start mark (mm)."""
+    if not math.isfinite(drift) or drift < 0:
+        raise ValueError("The distance cannot be less than 0 mm.")
+    if drift > MAX_DRIFT_MM:
+        raise ValueError(
+            f"{drift:g} mm is too much for lost steps. Check the mark and measure again."
+        )
+    if drift <= CAL_DRIFT_OK_MM:
+        return SpeedResult(
+            True, feed, f"No steps were lost at {feed} mm/min. This speed is safe."
+        )
+    factor = 0.8 if drift <= 2.0 else 0.6
+    safe = max(100, int(feed * factor) // 100 * 100)
+    return SpeedResult(
+        False,
+        safe,
+        f"The pen ended {drift:g} mm from the mark. Steps were lost at {feed} mm/min. "
+        f"Test again at {safe} mm/min.",
+    )

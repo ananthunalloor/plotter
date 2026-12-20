@@ -34,6 +34,11 @@ DEFAULT_PRESETS = {
 
 MAX_LOG_LINES = 1000
 MAX_PASSES = 20  # The most passes that one layer can have
+MIN_SPEED = 10  # Draw speed of one layer, in percent of the Draw feed
+MAX_SPEED = 200
+# Space between the page edge and the drawing area. Top and Bottom are as on the screen.
+MARGIN_FIELDS = ("margin_left", "margin_top", "margin_right", "margin_bottom")
+MIN_AREA_MM = 10.0  # The margins always leave at least this much drawing area
 CLEAN_MARKER = "; --- Pen Clean / Prime ---"
 PATH_MARKER = "; path"  # Written before each line of the drawing
 # The "occult" step needs the vpype-occult plugin.

@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import placement
-from .constants import MAX_PASSES
+from .constants import MARGIN_FIELDS, MAX_PASSES, MAX_SPEED, MIN_AREA_MM, MIN_SPEED
 from .util import wrap_angle
 
 
@@ -35,8 +35,9 @@ class GCodeLayerPreview:
 
     def eta_seconds(self, cfg: "PlotterConfig") -> float:
         """Calculated on demand, so it follows the current feed and dwell settings."""
+        feed = placement.layer_feed(cfg, self.layer_id)
         return (
-            self.draw_mm / max(100, cfg.draw_feed) * 60.0
+            self.draw_mm / max(100, feed) * 60.0
             + self.travel_mm / max(100, cfg.travel_feed) * 60.0
             + self.pen_lifts * cfg.dwell_sec * 2.0
         )
@@ -63,7 +64,11 @@ class PlotterConfig:
     bed_width: float = 420.0
     bed_height: float = 297.0
     auto_fit: bool = True
-    margin_mm: float = 10.0
+    # Space between the page edge and the drawing area (mm)
+    margin_left: float = 10.0
+    margin_top: float = 10.0
+    margin_right: float = 10.0
+    margin_bottom: float = 10.0
 
     # Page on the bed. Bed coordinates: origin at X0 Y0, Y up.
     page_name: str = "A3"
@@ -80,6 +85,8 @@ class PlotterConfig:
     art_dy: float = 0.0
     # Passes for each SVG layer number. A layer that is not here has 1 pass.
     layer_repeats: dict[int, int] = field(default_factory=dict)
+    # Draw speed in percent of draw_feed for each SVG layer. A layer that is not here has 100.
+    layer_speeds: dict[int, int] = field(default_factory=dict)
 
     # grblHAL Servo settings
     pen_up_s: int = 120
@@ -159,9 +166,19 @@ def sanitize_config(cfg: PlotterConfig):
     cfg.page_h = clamp(cfg.page_h, 20.0, 2000.0)
     cfg.page_x = clamp(cfg.page_x, 0.0, cfg.bed_width)
     cfg.page_y = clamp(cfg.page_y, 0.0, cfg.bed_height)
-    cfg.margin_mm = clamp(
-        cfg.margin_mm, 0.0, max(0.0, min(placement.page_size(cfg)) / 2 - 5.0)
-    )
+    width, height = placement.page_size(cfg)
+    margins = {name: clamp(getattr(cfg, name), 0.0, 5000.0) for name in MARGIN_FIELDS}
+    for first, second, size in (
+        ("margin_left", "margin_right", width),
+        ("margin_bottom", "margin_top", height),
+    ):
+        room = max(0.0, size - MIN_AREA_MM)
+        total = margins[first] + margins[second]
+        if total > room:  # Make both smaller by the same factor
+            margins[first] *= room / total
+            margins[second] *= room / total
+    for name, value in margins.items():
+        setattr(cfg, name, value)
     cfg.art_scale = clamp(cfg.art_scale, 1.0, 10000.0)
     cfg.art_angle = wrap_angle(cfg.art_angle)
     cfg.art_dx = clamp(cfg.art_dx, -2000.0, 2000.0)
@@ -170,6 +187,11 @@ def sanitize_config(cfg: PlotterConfig):
         int(k): int(min(v, MAX_PASSES))
         for k, v in cfg.layer_repeats.items()
         if isinstance(v, int) and v > 1  # 1 pass is the normal case. Do not keep it.
+    }
+    cfg.layer_speeds = {
+        int(k): int(clamp(v, MIN_SPEED, MAX_SPEED))
+        for k, v in cfg.layer_speeds.items()
+        if isinstance(v, (int, float)) and int(v) != 100  # 100 is the normal case
     }
     cfg.dwell_sec = clamp(cfg.dwell_sec, 0.0, 10.0)
     cfg.draw_feed = int(clamp(cfg.draw_feed, 100, 20000))

@@ -52,7 +52,7 @@ G0 F{cfg.travel_feed} X{{x:.3f}} Y{{y:.3f}}
 M3 S{cfg.pen_down_s}
 G4 P{cfg.dwell_sec:.2f}
 \"\"\"
-segment = "G1 F{cfg.draw_feed} X{{x:.3f}} Y{{y:.3f}}\\n"
+segment = "G1 F{{vp_feed}} X{{x:.3f}} Y{{y:.3f}}\\n"
 line_end = \"\"\"M3 S{cfg.pen_up_s}
 G4 P{cfg.dwell_sec:.2f}
 \"\"\"
@@ -60,6 +60,7 @@ document_end = \"\"\"{doc_end}\"\"\"
 
 [gwrite.extruh.default_values]
 vp_color = "none"
+vp_feed = {cfg.draw_feed}
 """
 
 
@@ -74,6 +75,18 @@ def repeat_steps(cfg: PlotterConfig, layer_ids: list[int]) -> list[str]:
             steps += ["lcopy", str(layer_id), str(temp)]
             steps += ["lcopy", str(temp), str(layer_id)] * (passes - 1)
             steps += ["ldelete", str(temp)]
+    return steps
+
+
+def speed_steps(cfg: PlotterConfig, layer_ids: list[int]) -> list[str]:
+    """vpype steps that give each layer its own draw feed. The G-code template reads it
+    as {vp_feed}. A layer with no step has the Draw feed of the settings."""
+    steps = []
+    for layer_id in layer_ids:
+        if placement.speed_percent(cfg, layer_id) != 100:
+            feed = placement.layer_feed(cfg, layer_id)
+            steps += ["propset", "--layer", str(layer_id), "-t", "int", "vp_feed"]
+            steps += [str(feed)]
     return steps
 
 
@@ -108,7 +121,7 @@ def _run_vpype(cfg: PlotterConfig):
         return
     if placement.draw_rect(cfg) is None:
         state.log(
-            "[ERROR] No drawing area. Move the page onto the bed or make the margin smaller."
+            "[ERROR] No drawing area. Move the page onto the bed or make the margins smaller."
         )
         return
     out_dir = Path(cfg.output_dir).expanduser()
@@ -155,6 +168,7 @@ def _run_vpype(cfg: PlotterConfig):
         if cfg.reloop:
             steps += ["reloop"]
         steps += repeat_steps(cfg, art.layer_ids)
+        steps += speed_steps(cfg, art.layer_ids)
         if cfg.split_layers:
             steps += [
                 "forlayer",
@@ -238,6 +252,9 @@ def _run_vpype(cfg: PlotterConfig):
     if placement.repeats_key(cfg):
         passes = ", ".join(f"layer {k} x{v}" for k, v in placement.repeats_key(cfg))
         state.log(f"[OK] Passes: {passes}.")
+    if placement.speeds_key(cfg):
+        speeds = ", ".join(f"layer {k} {v} %" for k, v in placement.speeds_key(cfg))
+        state.log(f"[OK] Draw speed: {speeds}.")
     total_eta = sum(l.eta_seconds(cfg) for l in parsed)
     state.log(
         f"[OK] Loaded {len(parsed)} layer(s) into 2D Viewport "

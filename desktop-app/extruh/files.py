@@ -100,6 +100,7 @@ def open_project(path: Path):
     cfg = state.cfg
     unused = project.apply_settings(cfg, data["settings"])
     cfg.layer_repeats = project.layer_repeats_from(data)
+    cfg.layer_speeds = project.layer_speeds_from(data)
     if unused:
         state.log(f"[WARN] These saved values were not used: {', '.join(unused)}.")
     with state.lock:
@@ -140,6 +141,7 @@ def select_svg(path: str, keep_layout: bool = False):
             state.layer_order = []  # The layer numbers of the old file do not apply
             state.layer_colors = {}
         cfg.layer_repeats = {}
+        cfg.layer_speeds = {}
         state.history.reset(cfg)  # Undo must not go back to the old drawing
     cfg.svg_path = path
     with state.lock:

@@ -11,6 +11,7 @@ from .constants import (
     NANO_G_CODES,
     NANO_LINE_MAX,
     PREVIEW_MIN_MM,
+    FEED_RE,
     REALTIME_CMDS,
     WORD_RE,
 )
@@ -65,26 +66,79 @@ def check_bed(
     width: float = BED_WIDTH,
     height: float = BED_HEIGHT,
     tolerance: float = BED_TOLERANCE,
+    margins: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0),
 ) -> str | None:
     """Find out if the plot leaves the bed. origin is the work origin (Set Origin).
 
+    margins: left, top, right and bottom safe margin in mm (top is the back, Y+).
     Return a message that says where the plot goes, or None if all moves are inside.
     """
     if not g.bounds:
         return None
     x1, x2 = g.bounds[0] + origin[0], g.bounds[1] + origin[0]
     y1, y2 = g.bounds[2] + origin[1], g.bounds[3] + origin[1]
+    left, top, right, bottom = margins
     if (
-        x1 >= -tolerance
-        and x2 <= width + tolerance
-        and y1 >= -tolerance
-        and y2 <= height + tolerance
+        x1 < -tolerance
+        or x2 > width + tolerance
+        or y1 < -tolerance
+        or y2 > height + tolerance
     ):
-        return None
-    return (
-        f"Outside the bed: X {x1:.0f} to {x2:.0f}, Y {y1:.0f} to {y2:.0f} mm. "
-        f"The bed is {width:.0f} x {height:.0f} mm."
-    )
+        return (
+            f"Outside the bed: X {x1:.0f} to {x2:.0f}, Y {y1:.0f} to {y2:.0f} mm. "
+            f"The bed is {width:.0f} x {height:.0f} mm."
+        )
+    if (
+        x1 < left - tolerance
+        or x2 > width - right + tolerance
+        or y1 < bottom - tolerance
+        or y2 > height - top + tolerance
+    ):
+        return (
+            f"Inside a margin: X {x1:.0f} to {x2:.0f}, Y {y1:.0f} to {y2:.0f} mm. "
+            f"The safe area is X {left:.0f} to {width - right:.0f}, "
+            f"Y {bottom:.0f} to {height - top:.0f} mm."
+        )
+    return None
+
+
+NOT_A_MOVE = (4, 10, 28, 30, 53, 92, 92.1)  # G words with axis words that do not move
+
+
+def scale_feeds(commands: list[str], percent: int = 100, limit: int = 0) -> list[str]:
+    """Change the speed of the drawing moves. Return the new lines.
+
+    percent: 100 keeps the speed of the file. limit: highest feed in mm/min, 0 is off.
+    The G0 travel moves keep their speed. F is modal in G-code, so each drawing move
+    gets its own F word. Then a line without F cannot use a wrong old value.
+    """
+    if percent == 100 and limit <= 0:
+        return list(commands)
+    out = []
+    motion, feed = 0, None  # What the file says now: G0 to G3, and the last F
+    for cmd in commands:
+        words = [(w, float(v)) for w, v in WORD_RE.findall(cmd.upper())]
+        found = [int(v) for w, v in words if w == "G" and v in (0, 1, 2, 3)]
+        if found:
+            motion = found[-1]
+        given = [v for w, v in words if w == "F"]
+        if given:
+            feed = given[-1]
+        moves = any(w in "XYZIJK" for w, _ in words) or bool(given)
+        other = any(w == "G" and v in NOT_A_MOVE for w, v in words)
+        if motion == 0 or feed is None or not moves or other:
+            out.append(cmd)
+            continue
+        new = feed * percent / 100.0
+        if limit > 0:
+            new = min(new, float(limit))
+        word = f"F{max(1, round(new))}"
+        if given:
+            cmd = FEED_RE.sub(word, cmd, count=1)
+        else:
+            cmd = f"{cmd} {word}"
+        out.append(cmd)
+    return out
 
 
 def read_gcode(lines):

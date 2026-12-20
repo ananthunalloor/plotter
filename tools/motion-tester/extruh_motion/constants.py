@@ -23,6 +23,13 @@ CAL_DISTANCES = (100, 150, 200, 250)  # Test distances of the calibration wizard
 CAL_FEED = 1500  # Feed of the test moves of X and Y (mm/min)
 CAL_DIR_MM = 10.0  # Test move of the direction check (mm)
 CAL_Z_MM = 5.0  # Test move of the pen lift (mm)
+SPEED_MIN = 10  # Draw speed of a plot, in percent of the speed in the file
+SPEED_MAX = 200
+CAL_SPEED_X = 200.0  # Speed test of the wizard: a rectangle, X side (mm)
+CAL_SPEED_Y = 150.0  # Y side (mm)
+CAL_SPEED_LOOPS = 4  # Number of times round the rectangle
+CAL_SPEED_FEEDS = (1500, 2500, 3500, 4500)  # Test speeds to choose from (mm/min)
+CAL_DRIFT_OK_MM = 0.5  # The pen must end this close to the start mark
 BOOT_WAIT_S = 2.5  # Max wait for the Nano to restart after the port opens
 ACK_IDLE_TIMEOUT_S = 30.0  # Machine is idle but sends no "ok": the reply is lost
 REALTIME_CMDS = ("?", "!", "~")
@@ -32,5 +39,6 @@ NANO_LINE_MAX = 95  # Longest line the Nano firmware accepts (spaces removed)
 NANO_G_CODES = {0, 1, 4, 10, 17, 20, 21, 40, 49, 54, 61, 80, 90, 91, 92, 92.1, 94}
 
 SETTING_RE = re.compile(r"^\$(\d+)=\s*(-?\d+(?:\.\d+)?)")  # $100=1280.000
+FEED_RE = re.compile(r"(?<![A-Za-z])[Ff]\s*[-+]?(?:\d+(?:\.\d*)?|\.\d+)")
 WORD_RE = re.compile(r"([A-Z])\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))")
 DWELL_RE = re.compile(r"G0?4(?![\d.]).*?P\s*(\d+(?:\.\d*)?|\.\d+)")

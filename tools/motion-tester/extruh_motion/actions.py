@@ -3,8 +3,8 @@
 import time
 
 from .constants import CAL_FEED, PEN_DOWN_CMD, PEN_UP_CMD, PEN_Z_FEED
-from .gcode import check_bed
-from .calibration import Plan
+from .calibration import Plan, speed_commands
+from .gcode import check_bed, scale_feeds
 from .state import ctrl, ui, wizard
 
 
@@ -75,18 +75,22 @@ def start_gcode_plot():
         )
         return
     g = ui.gcode
-    problem = check_bed(g, (ctrl.wco[0], ctrl.wco[1]))
+    problem = check_bed(g, (ctrl.wco[0], ctrl.wco[1]), margins=ui.margins())
     if problem and not ui.force_plot:
         ctrl.log(
             f'[ERROR] {problem} The plot did not start. Tick "Plot anyway" to start it.'
         )
         return
-    ctrl.begin_job(len(g.commands))
+    commands = scale_feeds(g.commands, ui.draw_speed, ui.max_draw_feed)
+    ctrl.begin_job(len(commands))
     ctrl.log(f"Starting G-Code plot: {g.name} ({ctrl.stream_total} lines)")
+    if ui.draw_speed != 100 or ui.max_draw_feed > 0:
+        limit = f", limit {ui.max_draw_feed} mm/min" if ui.max_draw_feed > 0 else ""
+        ctrl.log(f"Draw speed: {ui.draw_speed} % of the speed in the file{limit}.")
     # Known start state: mm, absolute, pen up. An earlier G91 or G20 cannot spoil the plot.
     for cmd in ("G21", "G90", PEN_UP_CMD):
         ctrl.send_line(cmd, quiet=True)
-    for index, (cmd, number) in enumerate(zip(g.commands, g.line_numbers), 1):
+    for index, (cmd, number) in enumerate(zip(commands, g.line_numbers), 1):
         ctrl.send_line(cmd, quiet=True, tag=("plot", index, number))
     ctrl.send_line(PEN_UP_CMD, quiet=True, tag=("end",))
 
@@ -112,3 +116,15 @@ def apply_calibration(plan: Plan):
     ctrl.send_sequence(plan.commands)
     ctrl.read_settings()
     wizard.applied_plan = plan
+
+
+def wizard_speed_test(feed: int):
+    """The speed test of the calibration wizard: go round a rectangle at this feed."""
+    if not ctrl.connected:
+        ctrl.log("[WARN] Not connected.")
+        return
+    wizard.speed_ran = True
+    wizard.speed_drift = None
+    wizard.busy_until = time.monotonic() + 0.8
+    ctrl.log(f"Speed test at {feed} mm/min.")
+    ctrl.send_sequence(speed_commands(feed), quiet=True)
