@@ -5,6 +5,13 @@ import re
 BAUD_RATE = 115200
 PEN_UP_CMD = "M3 S120"
 PEN_DOWN_CMD = "M3 S40"
+PEN_SERVO_MID_S = (
+    80.0  # M3 S below this value = pen down (like the preview and the Nano)
+)
+PEN_Z_UP = 0.0  # Stepper pen lift: Z of the pen-up position (mm)
+PEN_Z_DOWN = -3.0  # Stepper pen lift: first value of Z for pen down (mm, below 0)
+PEN_Z_STEP = 0.5  # Stepper pen lift: one click of the Z buttons (mm)
+PEN_Z_FEED = 300  # Stepper pen lift: feed of the Z buttons (mm/min)
 BED_WIDTH = 420.0
 BED_HEIGHT = 297.0
 BED_TOLERANCE = 0.5  # mm outside the bed that a plot may go (rounding in the G-code)

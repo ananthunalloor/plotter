@@ -14,12 +14,14 @@ from .config import (
     BAUD_RATE,
     CONNECT_DELAY,
     PICO_VID,
+    PEN_LIFT,
     PEN_UP_CMD,
     RX_BUFFER_SIZE,
     UART_FALLBACK,
 )
 from .gcode import analyze_gcode, clean_line
 from .macros import pen_change_commands, pen_clean_commands, trace_commands
+from .pen import to_machine
 
 
 class GrblController:
@@ -52,6 +54,8 @@ class GrblController:
 
     def start(self):
         """Start the threads that connect to the Pico and ask for the status."""
+        if PEN_LIFT == "stepper":
+            self.log("Pen lift: stepper motor on Z (M3 S... becomes G0 Z...)")
         threading.Thread(target=self._connection_loop, daemon=True).start()
         threading.Thread(target=self._poll_loop, daemon=True).start()
 
@@ -204,8 +208,9 @@ class GrblController:
         The count goes down when grblHAL sends ok or error for the line.
         Wait up to `wait` seconds (None = no limit) until the line fits in the buffer.
         If stoppable is True, an abort ends the wait.
+        With a stepper pen lift, "M3 S..." and "M5" go out as Z moves (see pen.py).
         """
-        payload = (line.strip() + "\n").encode("ascii", errors="ignore")
+        payload = (to_machine(line).strip() + "\n").encode("ascii", errors="ignore")
         size = len(payload)
         deadline = None if wait is None else time.monotonic() + wait
         with self.buf_cond:
@@ -238,7 +243,7 @@ class GrblController:
         if not self._write_line(gcode):
             self.log(f"TX failed (buffer full or link lost): {gcode.strip()}")
             return False
-        self.log(f"TX: {gcode.strip()}")
+        self.log(f"TX: {to_machine(gcode).strip()}")
         return True
 
     def _send_all(self, cmds: list[str]) -> bool:

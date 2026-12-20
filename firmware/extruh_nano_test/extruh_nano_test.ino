@@ -8,6 +8,8 @@
  *  - Needs the AccelStepper library: Arduino IDE > Library Manager > "AccelStepper".
  *  - Every move speeds up and slows down (no look-ahead between lines).
  *  - No G2/G3 arcs.
+ *  - Pen lift: an SG90 servo (M3 / M5) or, with PEN_LIFT_STEPPER 1, a stepper motor
+ *    on the Z socket of the shield. The stepper takes M3 / M5 and also Z moves.
  */
 
 #include <Servo.h>
@@ -22,7 +24,7 @@
 
 // CHECK YOUR SHIELD: on many V4 boards the microstep jumpers do NOT work (full step).
 // Test: send "G91 G1 X10 F600". If the head moves 160 mm, set MICROSTEPS to 1.
-#define MICROSTEPS        16
+#define MICROSTEPS        8
 #define STEPS_PER_MM      (200.0f * MICROSTEPS / (20 * 2.0f)) // 1.8 deg motor, 20T GT2
 
 #define MAX_X_MM          420.0f // A3 safety limit X (mm)
@@ -33,17 +35,35 @@
 #define MAX_STEP_RATE     4000.0f // Steps/s limit of AccelStepper on a 16 MHz Nano
 #define PEN_SETTLE_MS     150    // Time for the servo to move
 
+// ---- Pen lift: SG90 servo (default) or a stepper motor on the Z socket ----
+#define PEN_LIFT_STEPPER  0     // 0 = SG90 servo on D11, 1 = stepper motor on the Z socket
+// Stepper pen lift. Z = 0 is "pen up". Down is a negative Z (0 to -PEN_MAX_MM).
+// The pen MUST be up when the Nano starts: the Nano takes this position as Z = 0.
+#define PEN_MICROSTEPS    1     // Microstep jumpers of the Z driver. Like MICROSTEPS, they may not work (1)
+#define PEN_MM_PER_TURN   8.0f  // Pen travel for one turn of the motor (T8 lead screw: 8 mm)
+#define PEN_STEPS_PER_MM  (200.0f * PEN_MICROSTEPS / PEN_MM_PER_TURN) // 1.8 deg motor
+#define PEN_DOWN_MM       3.0f  // Pen travel from up to down (for M3 S below the midpoint)
+#define PEN_MAX_MM        10.0f // Z limit. The pen motor can go from 0 down to -PEN_MAX_MM
+#define PEN_FEED_MM       400.0f // Pen speed (mm/min). Keep it below MAX_STEP_RATE
+#define PEN_ACCEL         100.0f // Pen acceleration (mm/s^2)
+#define PEN_DIR_INVERT    0     // 1 = turn the pen motor the other way
+#define PEN_STEPPER_SETTLE_MS 30 // Short wait after a pen move
+
 // Arduino Nano CNC Shield V4.0 Pinout
 #if SHIELD_STEP_DIR_SWAPPED
   #define PIN_X_STEP      5
   #define PIN_X_DIR       2
   #define PIN_Y_STEP      6
   #define PIN_Y_DIR       3
+  #define PIN_Z_STEP      7     // Z socket (pen lift stepper)
+  #define PIN_Z_DIR       4
 #else
   #define PIN_X_STEP      2     // Motor A STEP
   #define PIN_X_DIR       5     // Motor A DIR
   #define PIN_Y_STEP      3     // Motor B STEP
   #define PIN_Y_DIR       6     // Motor B DIR
+  #define PIN_Z_STEP      4     // Pen lift STEP
+  #define PIN_Z_DIR       7     // Pen lift DIR
 #endif
 #define PIN_ENABLE        8     // Active LOW stepper enable
 #define PIN_SERVO         11    // SG90 Pen Lift (D11)
@@ -58,11 +78,16 @@
 #define RX_SIZE           128
 #define LINE_SIZE         96
 
+#if PEN_LIFT_STEPPER
+AccelStepper penStepper(AccelStepper::DRIVER, PIN_Z_STEP, PIN_Z_DIR);
+#else
 Servo penServo;
+#endif
 
 // Machine state
 float curX = 0.0f, curY = 0.0f;   // Commanded machine position (mm)
 float offX = 0.0f, offY = 0.0f;   // G92 offset: work = machine - offset
+float offZ = 0.0f;                // Same for Z (pen stepper). A soft reset keeps it
 long  stepA = 0, stepB = 0;       // Motor A/B step counters (or X/Y in Cartesian)
 float feedRate   = DEFAULT_FEED_MM;
 float unitScale  = 1.0f;          // 1 = mm (G21), 25.4 = inch (G20)
@@ -147,6 +172,15 @@ float stepsY() {
 #endif
 }
 
+// Pen stepper position (machine Z, mm). Always 0 with a servo.
+float penZmm() {
+#if PEN_LIFT_STEPPER
+  return penStepper.currentPosition() / PEN_STEPS_PER_MM;
+#else
+  return 0.0f;
+#endif
+}
+
 // ---------------------- Serial handling -----------------------
 void sendStatus() {
   Serial.print('<');
@@ -155,11 +189,15 @@ void sendStatus() {
   Serial.print(stepsX(), 3);
   Serial.print(',');
   Serial.print(stepsY(), 3);
-  Serial.print(",0.000|WCO:");
+  Serial.print(',');
+  Serial.print(penZmm(), 3);
+  Serial.print("|WCO:");
   Serial.print(offX, 3);
   Serial.print(',');
   Serial.print(offY, 3);
-  Serial.print(",0.000>\n");
+  Serial.print(',');
+  Serial.print(offZ, 3);
+  Serial.print(">\n");
 }
 
 bool isRealtime(int c) {
@@ -169,7 +207,11 @@ bool isRealtime(int c) {
 void softReset() {
   abortRequested = true;
   isPaused = false;
+#if PEN_LIFT_STEPPER
+  penStepper.moveTo(lroundf(constrain(offZ, -PEN_MAX_MM, 0.0f) * PEN_STEPS_PER_MM));
+#else
   penServo.write(SERVO_UP_DEG);
+#endif
   penDown = false;
 
   // Drop all pending input
@@ -190,6 +232,9 @@ void softReset() {
 
 // Call this often. Realtime bytes act at once; all other bytes are queued.
 void pollSerial() {
+#if PEN_LIFT_STEPPER
+  penStepper.run();                     // Moves the pen motor, if it has a target
+#endif
   while (Serial.available() > 0) {
     int c = Serial.peek();
     if (isRealtime(c)) {
@@ -218,12 +263,34 @@ void waitWhilePaused() {
 }
 
 // --------------------------- Motion ---------------------------
+#if PEN_LIFT_STEPPER
+// Move the pen motor to a machine Z (mm). Wait until it is there.
+// Return true if the pen had to move. Serial bytes are still read while it moves.
+bool movePenTo(float zMm) {
+  zMm = constrain(zMm, -PEN_MAX_MM, 0.0f);
+  long target = lroundf(zMm * PEN_STEPS_PER_MM);
+  if (target == penStepper.currentPosition() && penStepper.distanceToGo() == 0) return false;
+  penStepper.setMaxSpeed(min(PEN_FEED_MM / 60.0f * PEN_STEPS_PER_MM, MAX_STEP_RATE));
+  penStepper.setAcceleration(PEN_ACCEL * PEN_STEPS_PER_MM);
+  penStepper.moveTo(target);
+  machineState = jogging ? "Jog" : "Run";
+  while (penStepper.distanceToGo() != 0 && !abortRequested) pollSerial();
+  machineState = "Idle";
+  return true;
+}
+#endif
+
 void setPenByS(float sVal) {
   bool down = sVal < ((SERVO_UP_S + SERVO_DOWN_S) * 0.5f);
+#if PEN_LIFT_STEPPER
+  penDown = down;                       // Always move: the pen can be at any Z
+  if (movePenTo(offZ - (down ? PEN_DOWN_MM : 0.0f))) waitMs(PEN_STEPPER_SETTLE_MS);
+#else
   if (down == penDown) return;
   penDown = down;
   penServo.write(down ? SERVO_DOWN_DEG : SERVO_UP_DEG);
   waitMs(PEN_SETTLE_MS);                // Do not draw while the pen still moves
+#endif
 }
 
 // Target is in machine coordinates (mm), feed in mm/min
@@ -297,8 +364,8 @@ void moveTo(float targetX, float targetY, float fRate) {
 // --------------------------- G-code ---------------------------
 // Runs one G-code block. Returns 0 (ok) or a grbl error number.
 uint8_t runGcode(const char* p, bool isJog) {
-  bool  hasX = false, hasY = false;
-  float x = 0.0f, y = 0.0f, f = 0.0f, pSec = 0.0f, sVal = SERVO_UP_S;
+  bool  hasX = false, hasY = false, hasZ = false;
+  float x = 0.0f, y = 0.0f, z = 0.0f, f = 0.0f, pSec = 0.0f, sVal = SERVO_UP_S;
   int   lWord = 0;
   bool  rel = !absMode;
   float scale = unitScale;
@@ -340,11 +407,14 @@ uint8_t runGcode(const char* p, bool isJog) {
         break;
       case 'X': x = v; hasX = true; break;
       case 'Y': y = v; hasY = true; break;
+#if PEN_LIFT_STEPPER
+      case 'Z': z = v; hasZ = true; break;    // Pen stepper (a servo ignores Z)
+#endif
       case 'F': f = v; break;
       case 'P': pSec = v; break;
       case 'S': sVal = v; break;
       case 'L': lWord = (int)v; break;
-      default:  break;                            // N, Z, etc.
+      default:  break;                            // N, and Z with a servo
     }
   }
 
@@ -352,11 +422,12 @@ uint8_t runGcode(const char* p, bool isJog) {
     if (lWord != 20) return 20;
     setOffset = true;
   }
-  if (isJog && !hasX && !hasY) return 3;
+  if (isJog && !hasX && !hasY && !hasZ) return 3;
 
   // 2. Update modes (a jog does not change them)
   x *= scale;
   y *= scale;
+  z *= scale;
   f *= scale;
   if (!isJog) {
     absMode = !rel;
@@ -372,7 +443,7 @@ uint8_t runGcode(const char* p, bool isJog) {
   if (penUp)       setPenByS(SERVO_UP_S);
   else if (penCmd) setPenByS(sVal);
 
-  if (clearOffset) offX = offY = 0.0f;
+  if (clearOffset) offX = offY = offZ = 0.0f;
 
   if (dwell) {
     if (pSec > 0.0f) waitMs((unsigned long)(pSec * 1000.0f));
@@ -382,8 +453,20 @@ uint8_t runGcode(const char* p, bool isJog) {
   if (setOffset) {                                // Machine position stays the same
     if (hasX) offX = curX - x;
     if (hasY) offY = curY - y;
+    if (hasZ) offZ = penZmm() - z;
     return 0;
   }
+
+#if PEN_LIFT_STEPPER
+  if (hasZ && !abortRequested) {                  // Z first, then X and Y
+    float tz = rel ? penZmm() + z : z + offZ;
+    jogging = isJog;
+    movePenTo(tz);
+    jogging = false;
+    jogCancel = false;
+    penDown = (tz - offZ) < -PEN_DOWN_MM * 0.5f;  // Keep the M3 state in line with Z
+  }
+#endif
 
   if ((hasX || hasY) && !abortRequested) {
     float tx = curX, ty = curY;
@@ -461,8 +544,16 @@ void setup() {
 
   digitalWrite(PIN_ENABLE, LOW); // Lock A4988 steppers (Active LOW)
 
+#if PEN_LIFT_STEPPER
+  penStepper.setPinsInverted(PEN_DIR_INVERT != 0, false, false);
+  penStepper.setMinPulseWidth(3);
+  penStepper.setMaxSpeed(min(PEN_FEED_MM / 60.0f * PEN_STEPS_PER_MM, MAX_STEP_RATE));
+  penStepper.setAcceleration(PEN_ACCEL * PEN_STEPS_PER_MM);
+  penStepper.setCurrentPosition(0);     // The pen is up now. This is Z = 0
+#else
   penServo.attach(PIN_SERVO);
   penServo.write(SERVO_UP_DEG);
+#endif
 
   delay(200);
   Serial.println("\r\nGrbl 1.1h ['$' for help]");

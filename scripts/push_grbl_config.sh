@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Send the grblHAL settings in firmware/extruh_a3_grblhal.gcode to the Pico.
 #
-# Usage: scripts/push_grbl_config.sh [PORT] [--dry-run] [--no-backup] [--force]
+# Usage: scripts/push_grbl_config.sh [PORT] [--pen-stepper] [--dry-run] [--no-backup] [--force]
 #
-#   PORT         serial port of the Pico (default /dev/ttyACM0)
-#   --dry-run    show the commands. Send nothing.
-#   --no-backup  do not save the old settings
-#   --force      go on even if the firmware is not grblHAL
+#   PORT          serial port of the Pico (default /dev/ttyACM0)
+#   --pen-stepper also send firmware/extruh_pen_stepper.gcode (pen lift on a stepper, Z axis)
+#   --dry-run     show the commands. Send nothing.
+#   --no-backup   do not save the old settings
+#   --force       go on even if the firmware is not grblHAL
 #
 # What it does:
 #   1. Checks that the firmware is grblHAL with the Trinamic plugin ($I).
@@ -17,6 +18,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIG_FILE="${REPO_ROOT}/firmware/extruh_a3_grblhal.gcode"
+PEN_FILE="${REPO_ROOT}/firmware/extruh_pen_stepper.gcode"
 BACKUP_DIR="${EXTRUH_BACKUP_DIR:-${REPO_ROOT}/firmware/backups}"
 SERVICE_NAME="extruh.service"
 
@@ -24,14 +26,16 @@ PORT="/dev/ttyACM0"
 DRY_RUN=0
 BACKUP=1
 FORCE=0
+PEN_STEPPER=0
 
-usage() { sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while (( $# )); do
   case "$1" in
     --dry-run)   DRY_RUN=1 ;;
     --no-backup) BACKUP=0 ;;
     --force)     FORCE=1 ;;
+    --pen-stepper) PEN_STEPPER=1 ;;
     -h|--help)   usage; exit 0 ;;
     -*)          echo "[ERROR] Unknown option: $1" >&2; usage >&2; exit 2 ;;
     *)           PORT="$1" ;;
@@ -40,6 +44,11 @@ while (( $# )); do
 done
 
 [[ -f "${CONFIG_FILE}" ]] || { echo "[ERROR] Settings file not found: ${CONFIG_FILE}" >&2; exit 1; }
+PEN_ARG=""
+if (( PEN_STEPPER )); then
+  [[ -f "${PEN_FILE}" ]] || { echo "[ERROR] Settings file not found: ${PEN_FILE}" >&2; exit 1; }
+  PEN_ARG="${PEN_FILE}"
+fi
 
 # Find a Python that has pyserial.
 PY=()
@@ -75,14 +84,14 @@ fi
 BACKUP_ARG="${BACKUP_DIR}"
 (( BACKUP )) || BACKUP_ARG=""
 
-"${PY[@]}" - "${PORT}" "${CONFIG_FILE}" "${BACKUP_ARG}" "${DRY_RUN}" "${FORCE}" << 'PYEOF'
+"${PY[@]}" - "${PORT}" "${CONFIG_FILE}" "${BACKUP_ARG}" "${DRY_RUN}" "${FORCE}" "${PEN_ARG}" << 'PYEOF'
 import datetime
 import os
 import re
 import sys
 import time
 
-port, cfg_path, backup_dir, dry_run, force = sys.argv[1:6]
+port, cfg_path, backup_dir, dry_run, force, pen_path = sys.argv[1:7]
 dry_run, force = dry_run == "1", force == "1"
 
 
@@ -96,7 +105,23 @@ def read_commands(path):
     return commands
 
 
+def drop_repeats(commands):
+    """If a setting is in the list twice, only the last value counts."""
+    last = {}
+    for i, cmd in enumerate(commands):
+        m = re.match(r"^\$(\d+)=", cmd)
+        if m:
+            last[m.group(1)] = i
+    return [
+        cmd
+        for i, cmd in enumerate(commands)
+        if not (m := re.match(r"^\$(\d+)=", cmd)) or last[m.group(1)] == i
+    ]
+
+
 commands = read_commands(cfg_path)
+if pen_path:
+    commands = drop_repeats(commands + read_commands(pen_path))
 
 if dry_run:
     for cmd in commands:

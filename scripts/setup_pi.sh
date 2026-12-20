@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Set up the Raspberry Pi Zero W for the ExtruH Pi server.
 #
-# Usage: scripts/setup_pi.sh [--hostname NAME | --keep-hostname]
+# Usage: scripts/setup_pi.sh [--hostname NAME | --keep-hostname] [--pen-lift servo|stepper]
 #
 #   --hostname NAME   name of the Pi on the network (default: extruh)
 #                     The page is then at http://NAME.local:5000
 #   --keep-hostname   do not change the name of the Pi
+#   --pen-lift MODE   servo (default) or stepper (pen lift motor on the Z axis)
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,6 +15,7 @@ CURRENT_USER="$(whoami)"
 SERVICE_NAME="extruh.service"
 NEW_HOSTNAME="extruh"
 CHANGE_HOSTNAME=1
+PEN_LIFT="servo"
 
 usage() { sed -n '2,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
@@ -23,11 +25,19 @@ while (( $# )); do
       [[ $# -ge 2 ]] || { echo "[ERROR] --hostname needs a name." >&2; exit 2; }
       NEW_HOSTNAME="$2"; shift ;;
     --keep-hostname) CHANGE_HOSTNAME=0 ;;
+    --pen-lift)
+      [[ $# -ge 2 ]] || { echo "[ERROR] --pen-lift needs servo or stepper." >&2; exit 2; }
+      PEN_LIFT="$2"; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "[ERROR] Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
   shift
 done
+
+if [[ "${PEN_LIFT}" != "servo" && "${PEN_LIFT}" != "stepper" ]]; then
+  echo "[ERROR] --pen-lift must be servo or stepper, not '${PEN_LIFT}'." >&2
+  exit 2
+fi
 
 # A host name has letters, digits and "-". It does not start or end with "-".
 if (( CHANGE_HOSTNAME )) && [[ ! "${NEW_HOSTNAME}" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; then
@@ -73,6 +83,7 @@ Type=simple
 User=${CURRENT_USER}
 WorkingDirectory=${SERVER_DIR}
 Environment=PYTHONUNBUFFERED=1
+Environment=EXTRUH_PEN_LIFT=${PEN_LIFT}
 ExecStart=${SERVER_DIR}/venv/bin/python ${SERVER_DIR}/app.py
 Restart=always
 RestartSec=3

@@ -3,7 +3,8 @@
 # build_grblhal.sh - Build grblHAL for the ExtruH A3 pen plotter
 #
 #   Boards  : Raspberry Pi Pico (RP2040)  and  Raspberry Pi Pico 2 W (RP2350)
-#   Drivers : TMC2209 on one shared single-wire UART (X = address 0, Y = address 1)
+#   Drivers : TMC2209 on one shared single-wire UART (X = address 0, Y = address 1,
+#             and an optional pen-lift stepper on Z = address 2)
 #   Homing  : sensorless (StallGuard4). The DIAG pins are the X and Y limit inputs.
 #   Result  : firmware/dist/extruh_grblhal_<board>.uf2
 #
@@ -26,11 +27,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Pin map. These are the pins of docs/WIRING.md. Change them there and here.
 #   STEP pins are the PIO block STEP_BASE .. STEP_BASE+2 (X, Y, Z).
 #   DIR pins are the block DIR_BASE .. DIR_BASE+2 (X, Y, Z).
-#   Z has no driver. Its pins stay free. There is no Z limit switch.
+#   Z is the optional pen-lift stepper (a third driver). Without it the Z pins stay free.
+#   There is no Z limit switch.
 # ----------------------------------------------------------------------------
-PIN_STEP_BASE=2     # X_STEP GP2, Y_STEP GP3, (Z_STEP GP4 unused)
-PIN_DIR_BASE=5      # X_DIR  GP5, Y_DIR  GP6, (Z_DIR  GP7 unused)
-PIN_ENABLE=14       # Shared active-low enable of both TMC2209
+PIN_STEP_BASE=2     # X_STEP GP2, Y_STEP GP3, Z_STEP GP4 (pen-lift stepper, optional)
+PIN_DIR_BASE=5      # X_DIR  GP5, Y_DIR  GP6, Z_DIR  GP7 (pen-lift stepper, optional)
+PIN_ENABLE=14       # Shared active-low enable of all TMC2209
 PIN_X_LIMIT=16      # DIAG of the X driver (10k pull-down to GND)
 PIN_Y_LIMIT=17      # DIAG of the Y driver (10k pull-down to GND)
 PIN_Z_LIMIT=18      # Not wired. The pin only has to exist for the Z axis.
@@ -51,6 +53,7 @@ JOBS=""
 COREXY=1                        # The ExtruH is an H-Bot, so CoreXY kinematics are on
 MOTOR_CURRENT=800               # mA RMS (default of $140/$141)
 HOLD_PERCENT=50                 # Hold current in % (default of $210/$211)
+PEN_CURRENT=400                 # mA RMS of the pen-lift stepper on Z (default of $142)
 MICROSTEPS=256                  # Default of $150/$151. 256 = native TMC2209 resolution (MRES 0)
 R_SENSE=110                     # mOhm. 110 = normal TMC2209 modules (BigTreeTech, Watterott)
 STEALTHCHOP=1                   # StallGuard4 of the TMC2209 needs StealthChop
@@ -106,6 +109,7 @@ Machine:
       --no-corexy        Cartesian kinematics
       --current MA       Default motor current in mA RMS      (default: ${MOTOR_CURRENT})
       --hold PERCENT     Default hold current in percent      (default: ${HOLD_PERCENT})
+      --pen-current MA   Default current of the pen-lift stepper (Z), mA RMS (default: ${PEN_CURRENT})
       --microsteps N     Default microsteps                   (default: ${MICROSTEPS})
       --rsense MOHM      Sense resistor of the TMC2209 module (default: ${R_SENSE})
       --stealthchop 0|1  1 = StealthChop (needed for StallGuard4) (default: ${STEALTHCHOP})
@@ -137,6 +141,7 @@ while [[ $# -gt 0 ]]; do
         --no-corexy)     COREXY=0; shift ;;
         --current)       need_arg "$@"; MOTOR_CURRENT="$2"; shift 2 ;;
         --hold)          need_arg "$@"; HOLD_PERCENT="$2"; shift 2 ;;
+        --pen-current)   need_arg "$@"; PEN_CURRENT="$2"; shift 2 ;;
         --microsteps)    need_arg "$@"; MICROSTEPS="$2"; shift 2 ;;
         --rsense)        need_arg "$@"; R_SENSE="$2"; shift 2 ;;
         --stealthchop)   need_arg "$@"; STEALTHCHOP="$2"; shift 2 ;;
@@ -148,11 +153,12 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-for pair in "current:${MOTOR_CURRENT}" "hold:${HOLD_PERCENT}" "microsteps:${MICROSTEPS}" "rsense:${R_SENSE}"; do
+for pair in "current:${MOTOR_CURRENT}" "hold:${HOLD_PERCENT}" "pen-current:${PEN_CURRENT}" "microsteps:${MICROSTEPS}" "rsense:${R_SENSE}"; do
     is_uint "${pair#*:}" || die "--${pair%%:*} needs a whole number, not '${pair#*:}'."
 done
 (( MOTOR_CURRENT >= 100 && MOTOR_CURRENT <= 2000 )) || die "--current must be 100..2000 mA."
 (( HOLD_PERCENT >= 5 && HOLD_PERCENT <= 100 ))      || die "--hold must be 5..100 percent."
+(( PEN_CURRENT >= 50 && PEN_CURRENT <= 2000 ))      || die "--pen-current must be 50..2000 mA."
 (( MICROSTEPS >= 1 && MICROSTEPS <= 256 && (MICROSTEPS & (MICROSTEPS - 1)) == 0 )) \
     || die "--microsteps must be 1, 2, 4, 8, 16, 32, 64, 128 or 256."
 [[ "$STEALTHCHOP" == "0" || "$STEALTHCHOP" == "1" ]] || die "--stealthchop must be 0 or 1."
@@ -312,6 +318,9 @@ write_config() {
 #define TMC_Y_CURRENT           ${MOTOR_CURRENT}
 #define TMC_X_HOLD_CURRENT_PCT  ${HOLD_PERCENT}
 #define TMC_Y_HOLD_CURRENT_PCT  ${HOLD_PERCENT}
+// The pen-lift stepper is the Z axis. A servo build does not use it. \$142 changes the current later.
+#define TMC_Z_CURRENT           ${PEN_CURRENT}
+#define TMC_Z_HOLD_CURRENT_PCT  ${HOLD_PERCENT}
 
 // Sensorless homing needs no more options here: turn it on with \$339=3 (X and Y)
 // and set the StallGuard thresholds with \$200/\$201 (fast) and \$220/\$221 (slow).
@@ -319,7 +328,8 @@ write_config() {
 // COREXY is not set here. The core files of grblHAL do not read this file, so the
 // build script passes -DCOREXY=${COREXY} to the compiler for all files.
 
-// The pen servo is a PWM spindle without a direction pin.
+// The pen servo is a PWM spindle without a direction pin. A pen-lift stepper does not
+// use it: it is the Z axis (G0 Z0 = pen up, G0 Z-3 = pen down). Both can be in one build.
 #define SPINDLE0_ENABLE         SPINDLE_PWM0_NODIR
 
 // Nothing is wired to these inputs
@@ -358,7 +368,7 @@ EOF
 #define Z_DIRECTION_PIN         $((PIN_DIR_BASE + 2))
 #define DIRECTION_OUTMODE       GPIO_SHIFT${PIN_DIR_BASE}
 
-// Shared enable of both drivers (active low)
+// Shared enable of all drivers (active low)
 #define ENABLE_PORT             GPIO_OUTPUT
 #define STEPPERS_ENABLE_PIN     ${PIN_ENABLE}
 
@@ -471,8 +481,8 @@ write_build_info() {
         echo "pico-sdk     : ${SDK_REF} ($(git -C "$SDK_DIR" rev-parse --short HEAD 2>/dev/null || echo '?'))"
         echo "grblHAL/RP2040: $(git -C "$DRIVER_DIR" rev-parse --short HEAD 2>/dev/null || echo '?')"
         echo "Options      : TMC2209 UART, sensorless homing, COREXY=${COREXY}, StealthChop=${STEALTHCHOP}"
-        echo "Defaults     : ${MOTOR_CURRENT} mA, hold ${HOLD_PERCENT}%, 1/${MICROSTEPS} microsteps, R_SENSE ${R_SENSE} mOhm"
-        echo "Pins         : STEP ${PIN_STEP_BASE}/$((PIN_STEP_BASE + 1)), DIR ${PIN_DIR_BASE}/$((PIN_DIR_BASE + 1)), EN ${PIN_ENABLE}, DIAG ${PIN_X_LIMIT}/${PIN_Y_LIMIT}, PWM ${PIN_PEN_PWM}, TMC UART TX ${PIN_TMC_TX} RX ${PIN_TMC_RX}"
+        echo "Defaults     : ${MOTOR_CURRENT} mA, hold ${HOLD_PERCENT}%, 1/${MICROSTEPS} microsteps, R_SENSE ${R_SENSE} mOhm, pen stepper (Z) ${PEN_CURRENT} mA"
+        echo "Pins         : STEP ${PIN_STEP_BASE}/$((PIN_STEP_BASE + 1))/$((PIN_STEP_BASE + 2)), DIR ${PIN_DIR_BASE}/$((PIN_DIR_BASE + 1))/$((PIN_DIR_BASE + 2)), EN ${PIN_ENABLE}, DIAG ${PIN_X_LIMIT}/${PIN_Y_LIMIT}, PWM ${PIN_PEN_PWM}, TMC UART TX ${PIN_TMC_TX} RX ${PIN_TMC_RX}"
         echo
         echo "Source versions (git submodule status):"
         git -C "$DRIVER_DIR" submodule status 2>/dev/null | sed 's/^/  /' || true
@@ -498,6 +508,7 @@ cat <<'EOF'
 Next steps:
   1. Flash:   hold BOOTSEL, plug in USB, then  ./flash_pico2.sh dist/extruh_grblhal_<board>.uf2
   2. Settings: ../scripts/push_grbl_config.sh   (or send firmware/extruh_a3_grblhal.gcode)
+     With a pen-lift stepper on Z:  ../scripts/push_grbl_config.sh --pen-stepper
   3. Check the settings with $$  - sensorless homing is $339, StallGuard thresholds are
      $200/$201 (fast) and $220/$221 (slow), hold current is $210/$211.
 EOF

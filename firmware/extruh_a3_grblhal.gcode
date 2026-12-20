@@ -4,7 +4,7 @@
 $0=2            ; Step pulse (us). The default is too long for the step rate of 256 microsteps.
 $100=1280.000   ; X steps/mm (1.8 deg, 1/256 microstep, 20T GT2)
 $101=1280.000   ; Y steps/mm
-$102=80.000     ; Z steps/mm (dummy)
+$102=80.000     ; Z steps/mm (dummy for the servo pen. A pen lift stepper: extruh_pen_stepper.gcode)
 $130=425.000    ; X max travel (mm)
 $131=305.000    ; Y max travel (mm)
 ; The Pico must make up to (X rate + Y rate) / 60 x 1280 = 192 kHz steps at these rates (H-Bot).

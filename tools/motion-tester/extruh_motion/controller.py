@@ -17,10 +17,12 @@ from .constants import (
     PEN_CHANGE_FEED,
     PEN_CHANGE_POS,
     PEN_UP_CMD,
+    PEN_Z_DOWN,
     REALTIME_CMDS,
 )
 from .alarms import describe_alarm
 from .gcode import is_pen_change
+from .pen import to_machine
 
 
 class DirectSerialController:
@@ -54,6 +56,10 @@ class DirectSerialController:
         self.job_started = 0.0
         self.paused_seconds = 0.0  # Time that the job waited (Pause, pen change)
         self.pen_change_wait = False  # True: swap the pen, then click Resume
+
+        # Pen lift. A stepper (Z axis) gets Z moves in place of M3 S... and M5.
+        self.pen_stepper = False
+        self.pen_z_down = PEN_Z_DOWN  # Z of "pen down" (mm, below 0)
 
         # Plain text of the last alarm. Empty if there is none.
         self.alarm = ""
@@ -146,7 +152,8 @@ class DirectSerialController:
                 self.last_reset = time.monotonic()
                 ser.write(b"\x18")
                 time.sleep(0.35)
-                ser.write(f"$X\n{PEN_UP_CMD}\n".encode("ascii"))
+                pen_up = to_machine(PEN_UP_CMD, self.pen_stepper, self.pen_z_down)
+                ser.write(f"$X\n{pen_up}\n".encode("ascii"))
                 ser.flush()
         except Exception:
             pass  # The port is already lost
@@ -323,6 +330,7 @@ class DirectSerialController:
 
     def _send_and_wait(self, cmd: str, gen: int, quiet: bool, where: str = "") -> bool:
         """Send one line and wait for "ok". False if the line was not sent."""
+        cmd = to_machine(cmd, self.pen_stepper, self.pen_z_down)
         try:
             with self.write_lock:
                 if gen != self.generation or not self.ser:

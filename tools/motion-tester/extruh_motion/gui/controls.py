@@ -3,7 +3,7 @@
 from imgui_bundle import imgui
 
 from ..actions import jog, run_diagonal_test, run_square_test
-from ..constants import PEN_DOWN_CMD, PEN_UP_CMD
+from ..constants import PEN_DOWN_CMD, PEN_UP_CMD, PEN_Z_FEED, PEN_Z_STEP
 from ..state import ctrl, ui
 from .widgets import column_width, em
 
@@ -53,14 +53,9 @@ def draw_control_panel():
         jog(0, -1)
     imgui.end_disabled()
 
-    imgui.separator_text("Pen Servo & Machine")
+    imgui.separator_text("Pen Lift & Machine")
     imgui.begin_disabled(busy)
-    half = column_width(2)
-    if imgui.button("Pen Up (M3 S120)", imgui.ImVec2(half, 0)):
-        ctrl.send_line(PEN_UP_CMD)
-    imgui.same_line()
-    if imgui.button("Pen Down (M3 S40)", imgui.ImVec2(half, 0)):
-        ctrl.send_line(PEN_DOWN_CMD)
+    draw_pen_lift_controls()
     third = column_width(3)
     if imgui.button("Home ($H)", imgui.ImVec2(third, 0)):
         ctrl.send_line("$H")
@@ -73,6 +68,51 @@ def draw_control_panel():
     imgui.end_disabled()
 
     draw_test_controls()
+
+
+def draw_pen_lift_controls():
+    """Pen up and down. A stepper pen lift (Z axis) has a depth and Z buttons too."""
+    half = column_width(2)
+    imgui.align_text_to_frame_padding()
+    imgui.text("Pen lift")
+    imgui.same_line()
+    imgui.set_next_item_width(-1)
+    kinds = ("Servo (M3 S...)", "Stepper (Z axis)")
+    if imgui.begin_combo("##penlift", kinds[ctrl.pen_stepper]):
+        for idx, name in enumerate(kinds):
+            if imgui.selectable(name, ctrl.pen_stepper == bool(idx))[0]:
+                ctrl.pen_stepper = bool(idx)
+        imgui.end_combo()
+
+    if ctrl.pen_stepper:
+        up_label, down_label = "Pen Up (Z0)", f"Pen Down (Z{ctrl.pen_z_down:g})"
+    else:
+        up_label, down_label = "Pen Up (M3 S120)", "Pen Down (M3 S40)"
+    if imgui.button(up_label, imgui.ImVec2(half, 0)):
+        ctrl.send_line(PEN_UP_CMD)
+    imgui.same_line()
+    if imgui.button(down_label, imgui.ImVec2(half, 0)):
+        ctrl.send_line(PEN_DOWN_CMD)
+
+    if not ctrl.pen_stepper:
+        return
+    imgui.text("Pen-down Z (mm)")
+    imgui.set_next_item_width(-1)
+    _, ctrl.pen_z_down = imgui.slider_float(
+        "##penz", ctrl.pen_z_down, -10.0, -0.5, "%.1f mm"
+    )
+    third = column_width(3)
+    if imgui.button(f"Z- {PEN_Z_STEP:g}", imgui.ImVec2(third, 0)):
+        ctrl.send_line(f"$J=G91 Z{-PEN_Z_STEP:.2f} F{PEN_Z_FEED}")
+    imgui.same_line()
+    if imgui.button(f"Z+ {PEN_Z_STEP:g}", imgui.ImVec2(third, 0)):
+        ctrl.send_line(f"$J=G91 Z{PEN_Z_STEP:.2f} F{PEN_Z_FEED}")
+    imgui.same_line()
+    if imgui.button("Set Z0", imgui.ImVec2(third, 0)):
+        ctrl.send_line("G92 Z0")  # The pen is up here
+    imgui.text_wrapped(
+        "Lift the pen with Z+, then click Set Z0. Pen down goes below it."
+    )
 
 
 def draw_safety_row():

@@ -42,6 +42,8 @@ def draw_connection_panel():
         ctrl.disconnect()
 
     status = f"[{ctrl.state}]   X: {ctrl.wpos[0]:.2f} mm   Y: {ctrl.wpos[1]:.2f} mm"
+    if ctrl.pen_stepper:
+        status += f"   Z: {ctrl.wpos[2]:.2f} mm"
     imgui.same_line(0, em(1.5))
     if imgui.get_content_region_avail().x < imgui.calc_text_size(status).x:
         imgui.new_line()  # Not enough room: use the next line

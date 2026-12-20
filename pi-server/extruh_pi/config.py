@@ -1,5 +1,6 @@
 """The settings of the Pi server."""
 
+import os
 from pathlib import Path
 
 # Serial link to the Pico 2 (grblHAL)
@@ -15,9 +16,24 @@ UPLOAD_DIR = Path(__file__).resolve().parent.parent / "uploads"
 UPLOAD_EXTENSIONS = (".gcode", ".nc", ".gc")
 MAX_UPLOAD_MB = 20
 
-# Pen (servo on the spindle PWM output)
+# Pen commands. The G-code files and the buttons use these two lines.
 PEN_UP_CMD = "M3 S120"
 PEN_DOWN_CMD = "M3 S40"
+PEN_SERVO_MID_S = (
+    80.0  # M3 S below this value = pen down (like the preview and the Nano)
+)
+
+# Pen lift: "servo" or "stepper". Set it with the environment variable EXTRUH_PEN_LIFT.
+#   servo   : the pen servo gets M3 S... as it is (grblHAL spindle PWM, or the Nano servo).
+#   stepper : a stepper motor on the Z axis lifts the pen. The server turns M3 S... into
+#             G0 Z0 (up) and G0 Z-3 (down). Z = 0 is the pen-up position.
+PEN_LIFT = os.environ.get("EXTRUH_PEN_LIFT", "servo").strip().lower()
+PEN_Z_UP = 0.0  # mm. Z of the pen-up position
+PEN_Z_DOWN = float(os.environ.get("EXTRUH_PEN_Z_DOWN", "-3.0"))  # mm, below 0
+if PEN_LIFT not in ("servo", "stepper"):
+    raise SystemExit(f"EXTRUH_PEN_LIFT must be servo or stepper, not '{PEN_LIFT}'.")
+if not -50.0 <= PEN_Z_DOWN < PEN_Z_UP:
+    raise SystemExit("EXTRUH_PEN_Z_DOWN must be a negative number of mm (-50 to 0).")
 
 # Machine bed and park positions, in mm
 BED_WIDTH = 420.0

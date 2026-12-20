@@ -14,10 +14,12 @@ extruh-a3-plotter/
 ├── .github/workflows/              # CI: lint and CSS check (ci.yml), firmware build (firmware.yml)
 ├── docs/
 │   ├── WIRING.md                   # Pin-to-pin table & ASCII wiring diagram
+│   ├── PEN_LIFT.md                 # Pen lift on a stepper motor: wiring, settings, depth
 │   └── pico-driver-circuit.svg     # Circuit diagram of the Pico driver (Pico, 2x TMC2209, servo, power)
 ├── firmware/
 │   ├── build_grblhal.sh            # Builds grblHAL (TMC2209, sensorless homing) for Pico / Pico 2 W
 │   ├── extruh_a3_grblhal.gcode     # Tuned grblHAL $$ configuration
+│   ├── extruh_pen_stepper.gcode    # Extra settings for a pen lift on a stepper motor (Z axis)
 │   └── flash_pico2.sh              # Auto-detects RP2350 BOOTSEL drive & flashes .uf2
 ├── pi-server/
 │   ├── app.py                      # Entry point: starts the Flask server on port 5000
@@ -25,6 +27,7 @@ extruh-a3-plotter/
 │   │   ├── config.py               # Ports, pen commands, bed size
 │   │   ├── grbl.py                 # Serial link to grblHAL (128-byte buffer streaming)
 │   │   ├── macros.py               # Pen change, pen clean and trace-bounds commands
+│   │   ├── pen.py                  # Pen lift mode: M3 S... as a servo, or as Z moves for a stepper
 │   │   ├── gcode.py                # G-code reader: bounds and preview lines
 │   │   ├── jobs.py                 # Uploaded files and the selected file
 │   │   ├── routes.py               # HTTP routes (the desktop app uses the same ones)
