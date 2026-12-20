@@ -19,6 +19,10 @@ PEN_CHANGE_POS = (210.0, 10.0)  # Front-center position, easy to reach
 PEN_CHANGE_FEED = 4000  # mm/min to the pen change position
 MAX_FILE_MB = 20  # Larger G-code files are not loaded
 ETA_MIN_LINES = 20  # Lines to send before the time left is shown
+CAL_DISTANCES = (100, 150, 200, 250)  # Test distances of the calibration wizard (mm)
+CAL_FEED = 1500  # Feed of the test moves of X and Y (mm/min)
+CAL_DIR_MM = 10.0  # Test move of the direction check (mm)
+CAL_Z_MM = 5.0  # Test move of the pen lift (mm)
 BOOT_WAIT_S = 2.5  # Max wait for the Nano to restart after the port opens
 ACK_IDLE_TIMEOUT_S = 30.0  # Machine is idle but sends no "ok": the reply is lost
 REALTIME_CMDS = ("?", "!", "~")
@@ -27,5 +31,6 @@ PREVIEW_MIN_MM = 0.7  # Shorter preview segments are merged (keeps big files fas
 NANO_LINE_MAX = 95  # Longest line the Nano firmware accepts (spaces removed)
 NANO_G_CODES = {0, 1, 4, 10, 17, 20, 21, 40, 49, 54, 61, 80, 90, 91, 92, 92.1, 94}
 
+SETTING_RE = re.compile(r"^\$(\d+)=\s*(-?\d+(?:\.\d+)?)")  # $100=1280.000
 WORD_RE = re.compile(r"([A-Z])\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))")
 DWELL_RE = re.compile(r"G0?4(?![\d.]).*?P\s*(\d+(?:\.\d*)?|\.\d+)")

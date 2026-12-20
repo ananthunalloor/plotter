@@ -4,7 +4,7 @@ from imgui_bundle import imgui
 
 from ..actions import jog, run_diagonal_test, run_square_test
 from ..constants import PEN_DOWN_CMD, PEN_UP_CMD, PEN_Z_FEED, PEN_Z_STEP
-from ..state import ctrl, ui
+from ..state import ctrl, ui, wizard
 from .widgets import column_width, em
 
 
@@ -151,4 +151,7 @@ def draw_test_controls():
     imgui.same_line()
     if imgui.button("CoreXY Diagonal Test", imgui.ImVec2(half, 0)):
         run_diagonal_test()
+    if imgui.button("Calibration Wizard...", imgui.ImVec2(-1, 0)):
+        wizard.restart()
+        wizard.open = True
     imgui.end_disabled()

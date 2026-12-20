@@ -5,6 +5,7 @@ from pathlib import Path
 
 from imgui_bundle import portable_file_dialogs as pfd
 
+from .calibration import Plan
 from .controller import DirectSerialController
 from .gcode import LoadedGCode
 
@@ -35,5 +36,29 @@ class UIState:
     dialog_busy: bool = False
 
 
+@dataclass
+class WizardState:
+    """Where the calibration wizard is. The measured values are what the user typed."""
+
+    open: bool = False
+    step: int = 0
+    distance: float = 100.0  # Test distance for X and Y (mm)
+    commanded: dict[str, float] = field(default_factory=dict)  # axis -> test move (mm)
+    measured: dict[str, float] = field(default_factory=dict)  # axis -> typed (mm)
+    direction_ok: dict[str, bool] = field(default_factory=dict)
+    busy_until: float = 0.0  # The status report is slow: block the buttons for a moment
+    settings_asked: bool = False  # $$ was sent when the wizard opened
+    applied_plan: Plan | None = None  # What was sent. Kept, because $$ then changes
+
+    def restart(self):
+        self.step = 0
+        self.commanded.clear()
+        self.measured.clear()
+        self.direction_ok.clear()
+        self.settings_asked = False
+        self.applied_plan = None
+
+
 ctrl = DirectSerialController()
 ui = UIState()
+wizard = WizardState()

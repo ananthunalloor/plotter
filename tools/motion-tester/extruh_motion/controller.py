@@ -19,6 +19,7 @@ from .constants import (
     PEN_UP_CMD,
     PEN_Z_DOWN,
     REALTIME_CMDS,
+    SETTING_RE,
 )
 from .alarms import describe_alarm
 from .gcode import is_pen_change
@@ -56,6 +57,10 @@ class DirectSerialController:
         self.job_started = 0.0
         self.paused_seconds = 0.0  # Time that the job waited (Pause, pen change)
         self.pen_change_wait = False  # True: swap the pen, then click Resume
+
+        # Settings of the board ($100=...). Filled by read_settings().
+        self.settings: dict[int, float] = {}
+        self.collecting_settings = False
 
         # Pen lift. A stepper (Z axis) gets Z moves in place of M3 S... and M5.
         self.pen_stepper = False
@@ -181,10 +186,14 @@ class DirectSerialController:
             except ValueError:
                 self.log(f"[WARN] Bad status report: {line}")
         elif line == "ok":
+            self._end_settings()
             self.ack.set()
+        elif self.collecting_settings and (found := SETTING_RE.match(line)):
+            self.settings[int(found.group(1))] = float(found.group(2))
         else:
             self.log(f"RX: {line}")
             if line.startswith("error:"):
+                self.collecting_settings = False
                 self.ack_error = line
                 self.ack.set()
             elif line.startswith("ALARM"):
@@ -193,6 +202,22 @@ class DirectSerialController:
             elif line.startswith("Grbl") and time.monotonic() - self.last_reset > 2.0:
                 self.log("[WARN] The board restarted. Position and origin are lost.")
                 self.flush_queue()
+
+    def read_settings(self):
+        """Ask the board for its settings ($$). The console does not show the lines."""
+        if not self.connected:
+            return
+        # The queue may hold other lines first. Collecting starts when "$$" is sent.
+        self.send_line("$$", quiet=True)
+
+    def _end_settings(self):
+        if not self.collecting_settings:
+            return
+        self.collecting_settings = False
+        if self.settings:
+            self.log(f"[OK] Read {len(self.settings)} settings from the board.")
+        else:
+            self.log("[INFO] The board sent no settings. An Arduino Nano has none.")
 
     def _on_alarm(self, line: str):
         found = re.match(r"ALARM:\s*(\d+)", line)
@@ -337,6 +362,9 @@ class DirectSerialController:
                     return False
                 self.ack.clear()
                 self.ack_error = ""
+                if cmd == "$$" and quiet:  # From read_settings()
+                    self.settings = {}
+                    self.collecting_settings = True
                 self.ser.write((cmd + "\n").encode("ascii"))
             if not quiet:
                 self.log(f"TX: {cmd}")

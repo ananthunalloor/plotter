@@ -2,9 +2,10 @@
 
 import time
 
-from .constants import PEN_DOWN_CMD, PEN_UP_CMD
+from .constants import CAL_FEED, PEN_DOWN_CMD, PEN_UP_CMD, PEN_Z_FEED
 from .gcode import check_bed
-from .state import ctrl, ui
+from .calibration import Plan
+from .state import ctrl, ui, wizard
 
 
 def refresh_ports():
@@ -88,3 +89,26 @@ def start_gcode_plot():
     for index, (cmd, number) in enumerate(zip(g.commands, g.line_numbers), 1):
         ctrl.send_line(cmd, quiet=True, tag=("plot", index, number))
     ctrl.send_line(PEN_UP_CMD, quiet=True, tag=("end",))
+
+
+def wizard_move(axis: str, distance: float, remember: bool = False):
+    """One test move of the calibration wizard. remember: keep the distance for the result."""
+    if not ctrl.connected:
+        ctrl.log("[WARN] Not connected.")
+        return
+    feed = PEN_Z_FEED if axis == "Z" else CAL_FEED
+    if remember:
+        wizard.commanded[axis] = abs(distance)
+        wizard.measured.setdefault(axis, abs(distance))
+    wizard.busy_until = time.monotonic() + 0.8
+    ctrl.send_line(f"$J=G91 {axis}{distance:.2f} F{feed}")
+
+
+def apply_calibration(plan: Plan):
+    """Send the new steps per mm to the board. Then read the settings back."""
+    if not plan.commands:
+        return
+    ctrl.log("Calibration: " + ", ".join(plan.commands))
+    ctrl.send_sequence(plan.commands)
+    ctrl.read_settings()
+    wizard.applied_plan = plan
