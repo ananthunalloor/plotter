@@ -2,11 +2,14 @@
 # Set up the Raspberry Pi Zero W for the ExtruH Pi server.
 #
 # Usage: scripts/setup_pi.sh [--hostname NAME | --keep-hostname] [--pen-lift servo|stepper]
+#                            [--port DEVICE]
 #
 #   --hostname NAME   name of the Pi on the network (default: extruh)
 #                     The page is then at http://NAME.local:5000
 #   --keep-hostname   do not change the name of the Pi
 #   --pen-lift MODE   servo (default) or stepper (pen lift motor on the Z axis)
+#   --port DEVICE     serial port of the board, for example /dev/ttyUSB0 (Arduino Nano
+#                     with a CH340 chip). Default: the server finds the port.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,8 +19,9 @@ SERVICE_NAME="extruh.service"
 NEW_HOSTNAME="extruh"
 CHANGE_HOSTNAME=1
 PEN_LIFT="servo"
+BOARD_PORT=""
 
-usage() { sed -n '2,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while (( $# )); do
   case "$1" in
@@ -28,6 +32,9 @@ while (( $# )); do
     --pen-lift)
       [[ $# -ge 2 ]] || { echo "[ERROR] --pen-lift needs servo or stepper." >&2; exit 2; }
       PEN_LIFT="$2"; shift ;;
+    --port)
+      [[ $# -ge 2 ]] || { echo "[ERROR] --port needs a device, for example /dev/ttyUSB0." >&2; exit 2; }
+      BOARD_PORT="$2"; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "[ERROR] Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -36,6 +43,11 @@ done
 
 if [[ "${PEN_LIFT}" != "servo" && "${PEN_LIFT}" != "stepper" ]]; then
   echo "[ERROR] --pen-lift must be servo or stepper, not '${PEN_LIFT}'." >&2
+  exit 2
+fi
+
+if [[ -n "${BOARD_PORT}" && ! "${BOARD_PORT}" =~ ^/dev/[A-Za-z0-9/_.:-]+$ ]]; then
+  echo "[ERROR] --port must be a device like /dev/ttyUSB0, not '${BOARD_PORT}'." >&2
   exit 2
 fi
 
@@ -84,6 +96,7 @@ User=${CURRENT_USER}
 WorkingDirectory=${SERVER_DIR}
 Environment=PYTHONUNBUFFERED=1
 Environment=EXTRUH_PEN_LIFT=${PEN_LIFT}
+Environment=EXTRUH_PORT=${BOARD_PORT}
 ExecStart=${SERVER_DIR}/venv/bin/python ${SERVER_DIR}/app.py
 Restart=always
 RestartSec=3

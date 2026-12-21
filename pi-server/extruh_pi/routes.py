@@ -35,6 +35,7 @@ def status():
         {
             "connected": grbl.connected,
             "port": grbl.port_name,
+            "board": grbl.board,
             "state": grbl.state,
             "mpos": grbl.mpos,
             "wpos": grbl.wpos,

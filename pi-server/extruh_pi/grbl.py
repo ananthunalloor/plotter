@@ -13,9 +13,11 @@ from .alarms import describe_alarm
 from .config import (
     BAUD_RATE,
     CONNECT_DELAY,
+    CONNECT_TIMEOUT,
     PICO_VID,
     PEN_LIFT,
     PEN_UP_CMD,
+    PORT_OVERRIDE,
     RX_BUFFER_SIZE,
     UART_FALLBACK,
 )
@@ -28,7 +30,13 @@ class GrblController:
     def __init__(self):
         self.ser = None
         self.port_name = None
+        self.board = (
+            ""  # The name that the board prints when it starts, e.g. "Grbl 1.1h"
+        )
         self.connected = False
+        self._connect_error = (
+            ""  # The last connect message, so the log does not repeat it
+        )
         self.write_lock = threading.Lock()
         self.buf_cond = threading.Condition()
 
@@ -65,6 +73,8 @@ class GrblController:
     # --- Connection ---------------------------------------------------------
 
     def _find_port(self):
+        if PORT_OVERRIDE:
+            return PORT_OVERRIDE
         for p in serial.tools.list_ports.comports():
             if p.vid == PICO_VID:
                 return p.device
@@ -75,6 +85,31 @@ class GrblController:
             return UART_FALLBACK
         return None
 
+    def _wait_for_board(self, ser) -> str:
+        """Wait until the board answers. Return the name that it printed at its start.
+
+        An Arduino resets when the port opens. For CONNECT_DELAY seconds the server only
+        listens (the board starts and prints its name, e.g. "Grbl 1.1h"). Then it asks for
+        the status with "?" until the board answers. A Pico does not reset and answers at
+        once. Raise ConnectionError if there is no answer.
+        """
+        banner = ""
+        start = time.monotonic()
+        next_probe = start + CONNECT_DELAY
+        while time.monotonic() < start + CONNECT_DELAY + CONNECT_TIMEOUT:
+            line = ser.readline().decode("utf-8", errors="ignore").strip()
+            if line.startswith("<") and line.endswith(">"):
+                self._parse_status(line)
+                return banner
+            if line.lower().startswith("grbl"):
+                banner = line.split("[")[0].strip()  # "Grbl 1.1h ['$' for help]"
+            if time.monotonic() >= next_probe:
+                ser.write(b"?")
+                next_probe = time.monotonic() + 0.5
+        raise ConnectionError(
+            f"No answer at {BAUD_RATE} baud. Check the cable, the port and the firmware."
+        )
+
     def _connection_loop(self):
         while True:
             if not self.connected:
@@ -82,20 +117,38 @@ class GrblController:
                 if port:
                     try:
                         ser = serial.Serial(port, BAUD_RATE, timeout=0.1)
-                        time.sleep(CONNECT_DELAY)
+                        try:
+                            banner = self._wait_for_board(ser)
+                        except Exception:
+                            ser.close()
+                            raise
                         ser.reset_input_buffer()
                         with self.buf_cond:
                             self.ser = ser
                             self.port_name = port
+                            self.board = banner
                             self.connected = True
-                            self.state = "Idle"
                             self.in_flight_lengths.clear()
                             self.in_flight_bytes = 0
                             self.buf_cond.notify_all()
-                        self.log(f"Connected to {port}")
+                        self._connect_error = ""
+                        self.log(
+                            f"Connected to {port}" + (f" ({banner})" if banner else "")
+                        )
+                        if banner.lower().startswith("grbl "):  # Not "GrblHAL"
+                            self.log(
+                                "[INFO] The board restarted when the port opened "
+                                "(an Arduino does this). It takes the head as X0 Y0 now. "
+                                "Put the head in the corner before the first job."
+                            )
                         self._read_loop()
                     except Exception as e:
-                        self.log(f"Connect failed ({port}): {e}")
+                        message = f"Connect failed ({port}): {e}"
+                        if (
+                            message != self._connect_error
+                        ):  # One message for each problem
+                            self.log(message)
+                            self._connect_error = message
                         self._disconnect()
             time.sleep(2.0)
 
@@ -108,6 +161,7 @@ class GrblController:
                     pass
             self.ser = None
             self.connected = False
+            self.board = ""
             self.state = "Disconnected"
             self.streaming = False
             self.in_flight_lengths.clear()

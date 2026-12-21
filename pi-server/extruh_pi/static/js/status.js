@@ -61,9 +61,9 @@
   function show(d) {
     const [, textTone, dotTone] = toneOf(d.state);
     if (d.connected) showChip(`${d.state} - ${d.port}`, textTone, dotTone);
-    else showChip("Pico not connected", "text-danger", "bg-danger");
+    else showChip("Board not connected", "text-danger", "bg-danger");
 
-    $("sb-port").textContent = d.port || "none";
+    $("sb-port").textContent = d.port ? d.port + (d.board ? " (" + d.board + ")" : "") : "none";
     $("sb-state").textContent = d.state;
     $("sb-state").className = textTone;
     $("sb-pos").textContent = `X${d.wpos[0].toFixed(3)} Y${d.wpos[1].toFixed(3)}`;

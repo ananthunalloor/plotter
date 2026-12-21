@@ -10,6 +10,12 @@ PICO_VID = 0x2E8A
 UART_FALLBACK = "/dev/serial0"
 # Seconds to wait after the port opens. An Arduino Nano resets then and needs about 2.5 s.
 CONNECT_DELAY = 2.5
+# After that, the board has this many seconds to answer the status request "?".
+# No answer: the server does not say "Connected" (wrong port, wrong baud rate).
+CONNECT_TIMEOUT = 6.0
+# Serial port. Empty: the server finds the port. To use one port, set the environment
+# variable EXTRUH_PORT (for example /dev/ttyUSB0 for an Arduino Nano with a CH340 chip).
+PORT_OVERRIDE = os.environ.get("EXTRUH_PORT", "").strip()
 
 # Files
 UPLOAD_DIR = Path(__file__).resolve().parent.parent / "uploads"
