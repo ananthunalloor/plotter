@@ -9,6 +9,7 @@ from .console import draw_console_panel
 from .controls import draw_control_panel, draw_safety_row
 from .drawing import draw_gcode_panel
 from .picker import render_fallback_picker
+from .stallguard import draw_stallguard
 from .wizard import draw_wizard
 from .widgets import em
 
@@ -48,3 +49,4 @@ def gui():
     imgui.end_child()
 
     draw_wizard()
+    draw_stallguard()

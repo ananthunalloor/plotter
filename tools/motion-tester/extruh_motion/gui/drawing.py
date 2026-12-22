@@ -5,7 +5,7 @@ from imgui_bundle import imgui
 from ..actions import start_gcode_plot
 from ..constants import BED_HEIGHT, BED_WIDTH, SPEED_MAX, SPEED_MIN
 from ..gcode import check_bed
-from ..util import format_duration
+from ..util import format_duration, format_finish
 from ..files import trigger_load_gcode
 from ..state import ctrl, ui
 from .widgets import column_width, em, text_colored_wrapped
@@ -47,7 +47,10 @@ def draw_gcode_panel():
         )
         left = ctrl.eta_seconds()
         if left is not None:
-            imgui.text(f"Time left: about {format_duration(left)}")
+            imgui.text(
+                f"Time left: about {format_duration(left)}"
+                f" (done at {format_finish(left)})"
+            )
 
     orange = imgui.ImVec4(0.96, 0.68, 0.20, 1.0)
     if ctrl.streaming and ctrl.pen_change_wait:

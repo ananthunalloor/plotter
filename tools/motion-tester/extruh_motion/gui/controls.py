@@ -2,9 +2,9 @@
 
 from imgui_bundle import imgui
 
-from ..actions import jog, run_diagonal_test, run_square_test
+from ..actions import jog, run_circle_test, run_diagonal_test, run_square_test
 from ..constants import PEN_DOWN_CMD, PEN_UP_CMD, PEN_Z_FEED, PEN_Z_STEP
-from ..state import ctrl, ui, wizard
+from ..state import ctrl, stall, ui, wizard
 from .widgets import column_width, em
 
 
@@ -149,9 +149,14 @@ def draw_test_controls():
     if imgui.button("Run Square Test", imgui.ImVec2(half, 0)):
         run_square_test()
     imgui.same_line()
-    if imgui.button("CoreXY Diagonal Test", imgui.ImVec2(half, 0)):
+    if imgui.button("Run Circle Test", imgui.ImVec2(half, 0)):
+        run_circle_test()
+    if imgui.button("CoreXY Diagonal Test", imgui.ImVec2(-1, 0)):
         run_diagonal_test()
     if imgui.button("Calibration Wizard...", imgui.ImVec2(-1, 0)):
         wizard.restart()
         wizard.open = True
+    if imgui.button("StallGuard Helper...", imgui.ImVec2(-1, 0)):
+        stall.restart()
+        stall.open = True
     imgui.end_disabled()

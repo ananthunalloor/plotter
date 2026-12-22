@@ -6,8 +6,10 @@ from pathlib import Path
 from imgui_bundle import portable_file_dialogs as pfd
 
 from .calibration import Plan
+from .constants import CAL_CIRCLE_FEED, CAL_CIRCLE_SIZES, CAL_SQUARE_SIZES
 from .controller import DirectSerialController
 from .gcode import LoadedGCode
+from .stallguard import StallSearch
 
 
 @dataclass
@@ -62,6 +64,20 @@ class WizardState:
     speed_drift: float | None = None  # Speed test: typed distance from the start mark
     speed_ran: bool = False  # The speed test moves were sent
     speed_saved: int | None = None  # The speed limit that the wizard set (mm/min)
+    # Squareness: a rectangle with both diagonals. The user types the diagonals.
+    square_size: tuple[int, int] = CAL_SQUARE_SIZES[1]  # Chosen size X, Y (mm)
+    square_drawn: tuple[int, int] | None = None  # The size that was drawn
+    diag1: float = 0.0  # Typed: front left to back right. 0 = not typed
+    diag2: float = 0.0  # Typed: front right to back left
+    # Circle: a circle with four diameters. The user types them.
+    circle_d: int = CAL_CIRCLE_SIZES[1]  # Chosen diameter (mm)
+    circle_feed: int = CAL_CIRCLE_FEED
+    circle_drawn: int | None = None  # The diameter that was drawn
+    circle_h: float = 0.0  # Typed diameters. 0 = not typed
+    circle_v: float = 0.0
+    circle_d45: float = 0.0
+    circle_d135: float = 0.0
+    circle_gap: float = 0.0  # Typed: gap where the circle closes. 0 = closes
     busy_until: float = 0.0  # The status report is slow: block the buttons for a moment
     settings_asked: bool = False  # $$ was sent when the wizard opened
     applied_plan: Plan | None = None  # What was sent. Kept, because $$ then changes
@@ -76,8 +92,51 @@ class WizardState:
         self.speed_drift = None
         self.speed_ran = False
         self.speed_saved = None
+        self.reset_square()
+        self.reset_circle()
+
+    def reset_square(self):
+        self.square_drawn = None
+        self.diag1 = self.diag2 = 0.0
+
+    def reset_circle(self):
+        self.circle_drawn = None
+        self.circle_h = self.circle_v = 0.0
+        self.circle_d45 = self.circle_d135 = 0.0
+        self.circle_gap = 0.0
+
+
+@dataclass
+class StallState:
+    """The StallGuard helper. phase: idle, running, ask (the user answers) or error."""
+
+    open: bool = False
+    axis: str = "X"
+    start: int = 80  # First value to test
+    search: StallSearch | None = None
+    phase: str = "idle"
+    value: int = 0  # The value that is under test
+    alarm_before: int = 0  # ctrl.alarm_count when the test started
+    generation: int = 0  # ctrl.generation when the test started (ABORT changes it)
+    target: int = 0  # ctrl.lines_done when every line of the test is acknowledged
+    busy_until: float = 0.0
+    message: str = ""  # What the last test showed
+    original: dict[int, float] = field(
+        default_factory=dict
+    )  # Settings before the tests
+    applied: bool = False
+    settings_asked: bool = False
+
+    def restart(self):
+        self.search = None
+        self.phase = "idle"
+        self.message = ""
+        self.original = {}
+        self.applied = False
+        self.settings_asked = False
 
 
 ctrl = DirectSerialController()
 ui = UIState()
 wizard = WizardState()
+stall = StallState()

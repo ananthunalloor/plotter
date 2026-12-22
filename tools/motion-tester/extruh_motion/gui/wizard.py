@@ -1,6 +1,5 @@
-"""The calibration wizard: directions, steps per mm of X, Y and the pen lift, speed."""
-
-import time
+"""The calibration wizard: directions, steps per mm of X, Y and the pen lift, speed,
+squareness and a circle."""
 
 from imgui_bundle import imgui
 
@@ -26,10 +25,17 @@ from ..constants import (
 from ..state import ctrl, ui, wizard
 from ..util import format_duration
 from .widgets import button_width, column_width, em, text_colored_wrapped
+from .wizard_checks import circle_lines, draw_circle, draw_squareness, square_line
+from .wizard_common import (
+    GREEN,
+    ORANGE,
+    RED,
+    abort_button,
+    bullet,
+    busy,
+    not_ready,
+)
 
-ORANGE = imgui.ImVec4(0.96, 0.68, 0.20, 1.0)
-GREEN = imgui.ImVec4(0.25, 0.85, 0.48, 1.0)
-RED = imgui.ImVec4(0.92, 0.35, 0.35, 1.0)
 AXIS_INDEX = {"X": 0, "Y": 1, "Z": 2}
 
 
@@ -42,7 +48,7 @@ def draw_wizard():
     )
     imgui.set_next_window_size(
         imgui.ImVec2(
-            min(em(42), viewport.size.x - em(2)), min(em(34), viewport.size.y)
+            min(em(42), viewport.size.x - em(2)), min(em(38), viewport.size.y)
         ),
         imgui.Cond_.appearing,
     )
@@ -58,25 +64,7 @@ def _steps() -> list[str]:
     names = ["Start", "Directions", "Measure X", "Measure Y"]
     if ctrl.pen_stepper:
         names.append("Pen lift")
-    return names + ["Speed", "Result"]
-
-
-def _busy() -> bool:
-    return (
-        ctrl.streaming
-        or bool(ctrl.tx_queue)
-        or ctrl.state.startswith(("Run", "Jog", "Hold"))
-        or time.monotonic() < wizard.busy_until
-    )
-
-
-def _not_ready() -> str | None:
-    """Why the machine cannot move now, or None."""
-    if not ctrl.connected:
-        return "Connect to the machine first."
-    if ctrl.state.startswith("Alarm"):
-        return "The machine is in alarm. Click Home ($H) or Unlock ($X) first."
-    return None
+    return names + ["Speed", "Squareness", "Circle", "Result"]
 
 
 def _measure_error(axis: str) -> str | None:
@@ -92,15 +80,15 @@ def _measure_error(axis: str) -> str | None:
 
 def _can_next(name: str) -> bool:
     if name == "Start":
-        return _not_ready() is None
+        return not_ready() is None
     if name == "Directions":
         return len(wizard.direction_ok) == 2
     if name.startswith("Measure"):
-        return _measure_error(name[-1]) is None and not _busy()
+        return _measure_error(name[-1]) is None and not busy()
     if name == "Pen lift":
-        return _measure_error("Z") is None and not _busy()
-    if name == "Speed":
-        return not _busy()  # The test is not needed. The user may skip it.
+        return _measure_error("Z") is None and not busy()
+    if name in ("Speed", "Squareness", "Circle"):
+        return not busy()  # These tests are not needed. The user may skip them.
     return True
 
 
@@ -121,13 +109,15 @@ def _draw_window():
         "Measure Y": lambda: _draw_measure("Y"),
         "Pen lift": _draw_pen_lift,
         "Speed": _draw_speed,
+        "Squareness": draw_squareness,
+        "Circle": draw_circle,
         "Result": _draw_result,
     }[name]()
     imgui.end_child()
 
     half = column_width(2)
     height = em(2.1)
-    imgui.begin_disabled(wizard.step == 0 or _busy())
+    imgui.begin_disabled(wizard.step == 0 or busy())
     if imgui.button("< Back", imgui.ImVec2(half, height)):
         wizard.step -= 1
     imgui.end_disabled()
@@ -141,25 +131,13 @@ def _draw_window():
             wizard.step += 1
     imgui.end_disabled()
 
-    # The wizard moves the machine, so ABORT is always here.
-    imgui.push_style_color(imgui.Col_.button, imgui.ImVec4(0.72, 0.14, 0.14, 1.0))
-    imgui.push_style_color(
-        imgui.Col_.button_hovered, imgui.ImVec4(0.88, 0.20, 0.20, 1.0)
-    )
-    if imgui.button("ABORT", imgui.ImVec2(-1, height)):
-        ctrl.emergency_abort()
-    imgui.pop_style_color(2)
-
-
-def _bullet(text: str):
-    imgui.bullet()
-    imgui.text_wrapped(text)
+    abort_button(height)
 
 
 def _move_button(label: str, axis: str, distance: float, remember: bool = False):
     """A test move. It is off while the machine moves or when it cannot move."""
-    reason = _not_ready()
-    imgui.begin_disabled(_busy() or reason is not None)
+    reason = not_ready()
+    imgui.begin_disabled(busy() or reason is not None)
     if imgui.button(label, imgui.ImVec2(button_width(label), 0)):
         wizard_move(axis, distance, remember)
     imgui.end_disabled()
@@ -172,16 +150,16 @@ def _draw_start():
         "This wizard measures how far the machine really moves. Then it corrects "
         "the steps per mm."
     )
-    _bullet("Take the pen out of the holder.")
-    _bullet("You need a ruler or calipers.")
-    _bullet("Keep 250 mm free on X and Y. The machine moves. ABORT stops it.")
+    bullet("Take the pen out of the holder.")
+    bullet("You need a ruler or calipers.")
+    bullet("Keep 250 mm free on X and Y. The machine moves. ABORT stops it.")
     imgui.separator_text("Machine")
-    reason = _not_ready()
+    reason = not_ready()
     if reason:
         text_colored_wrapped(ORANGE, reason)
         return
     text_colored_wrapped(GREEN, f"Connected. State: {ctrl.state}")
-    if not wizard.settings_asked and not _busy():
+    if not wizard.settings_asked and not busy():
         wizard.settings_asked = True
         ctrl.read_settings()
     imgui.separator_text("Steps per mm in the board")
@@ -305,8 +283,8 @@ def _draw_speed():
         imgui.text(
             f"The test takes about {format_duration(speed_seconds(wizard.speed_feed))}."
         )
-        reason = _not_ready()
-        imgui.begin_disabled(_busy() or reason is not None or problem is not None)
+        reason = not_ready()
+        imgui.begin_disabled(busy() or reason is not None or problem is not None)
         label = f"Run test at {wizard.speed_feed} mm/min"
         if imgui.button(label, imgui.ImVec2(button_width(label), 0)):
             wizard_speed_test(wizard.speed_feed)
@@ -319,7 +297,7 @@ def _draw_speed():
 
 def _draw_speed_result():
     imgui.separator_text("Result")
-    if _busy():
+    if busy():
         imgui.text_wrapped("The pen moves. Wait until it stops.")
         return
     imgui.text_wrapped("How far is the pen from the start mark now? (mm)")
@@ -394,6 +372,7 @@ def _draw_result():
         imgui.text_colored(
             GREEN, f"Speed limit for plots: {wizard.speed_saved} mm/min."
         )
+    _draw_check_results()
 
     if wizard.applied_plan is not None:
         text_colored_wrapped(
@@ -408,10 +387,19 @@ def _draw_result():
         return
     if plan.commands:
         label = "Apply: " + ", ".join(plan.commands)
-        imgui.begin_disabled(_busy() or _not_ready() is not None)
+        imgui.begin_disabled(busy() or not_ready() is not None)
         if imgui.button(label, imgui.ImVec2(-1, 0)):
             apply_calibration(plan)
         imgui.end_disabled()
+
+
+def _draw_check_results():
+    """What the squareness check and the circle test showed (if they were done)."""
+    square = square_line()
+    if square:
+        text_colored_wrapped(*square)
+    for index, (color, text) in enumerate(circle_lines() or []):
+        text_colored_wrapped(color, f"Circle: {text}" if index == 0 else text)
 
 
 def _draw_table(plan: Plan):

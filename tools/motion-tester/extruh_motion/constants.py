@@ -30,6 +30,16 @@ CAL_SPEED_Y = 150.0  # Y side (mm)
 CAL_SPEED_LOOPS = 4  # Number of times round the rectangle
 CAL_SPEED_FEEDS = (1500, 2500, 3500, 4500)  # Test speeds to choose from (mm/min)
 CAL_DRIFT_OK_MM = 0.5  # The pen must end this close to the start mark
+CAL_SQUARE_SIZES = ((150, 100), (200, 150), (250, 200))  # Squareness test: X by Y (mm)
+CAL_SQUARE_OK_DEG = 0.1  # Axes this close to 90 degrees: square
+CAL_SQUARE_FINE_DEG = 0.3  # Up to this angle the drawings are still fine
+CAL_CIRCLE_SIZES = (60, 100, 150)  # Circle test: diameter (mm)
+CAL_CIRCLE_SEGMENTS = 120  # Straight lines of the circle (0.03 mm from a true circle)
+CAL_CIRCLE_FEED = 1500  # Feed of the circle test (mm/min)
+CAL_CIRCLE_SCALE_OK = 0.5  # X and Y diameters may differ by this many percent
+CAL_CIRCLE_GAP_OK_MM = 0.5  # The circle must close this well
+STALL_MAX = 255  # StallGuard4 threshold: 0 to 255. Higher = stops sooner
+STALL_EDGE_GAP = 8  # The helper stops searching when an edge is known this well
 BOOT_WAIT_S = 2.5  # Max wait for the Nano to restart after the port opens
 ACK_IDLE_TIMEOUT_S = 30.0  # Machine is idle but sends no "ok": the reply is lost
 REALTIME_CMDS = ("?", "!", "~")

@@ -69,6 +69,12 @@ class DirectSerialController:
         # Plain text of the last alarm. Empty if there is none.
         self.alarm = ""
         self.alarm_time = 0.0
+        # The code of the last alarm and a count of the alarms. The StallGuard helper
+        # uses these: the text above goes away when the alarm is cleared.
+        self.alarm_code: int | None = None
+        self.alarm_count = 0
+        # Lines of the queue that the board has acknowledged (ok). A helper waits for it.
+        self.lines_done = 0
 
         threading.Thread(target=self._poll_loop, daemon=True).start()
         threading.Thread(target=self._tx_loop, daemon=True).start()
@@ -222,6 +228,8 @@ class DirectSerialController:
     def _on_alarm(self, line: str):
         found = re.match(r"ALARM:\s*(\d+)", line)
         self.alarm = describe_alarm(int(found.group(1))) if found else line
+        self.alarm_code = int(found.group(1)) if found else None
+        self.alarm_count += 1
         self.alarm_time = time.monotonic()
         self.log(f"[WARN] {self.alarm}")
 
@@ -345,6 +353,7 @@ class DirectSerialController:
                 self._pen_change_pause(gen)
             elif not self._send_and_wait(cmd, gen, quiet, where):
                 continue
+            self.lines_done += 1
             if not tag or gen != self.generation:
                 continue  # Manual command, or the queue was cleared
             if tag[0] == "plot":

@@ -16,7 +16,7 @@ from ..models import PlotterConfig
 from ..pi_client import pi_post_worker
 from ..state import save_presets, state
 from ..theme import THEMES
-from ..util import format_duration, run_in_background, wrap_angle
+from ..util import format_duration, format_finish, run_in_background, wrap_angle
 from .layout import current_placement, layout_action
 from .widgets import (
     begin_form,
@@ -346,7 +346,10 @@ def pi_tab(cfg: PlotterConfig):
         muted(f"Position: X {state.pi.wpos[0]:.1f}   Y {state.pi.wpos[1]:.1f}")
         muted(f"Lines: {state.pi.sent} / {state.pi.total}")
         if state.pi.total and state.pi.eta_s is not None:
-            muted(f"Time left: about {format_duration(state.pi.eta_s)}")
+            muted(
+                f"Time left: about {format_duration(state.pi.eta_s)}"
+                f" (done at {format_finish(state.pi.eta_s)})"
+            )
         if state.pi.paused:
             muted("Paused. Click Resume to go on.")
         if state.pi.alarm:
