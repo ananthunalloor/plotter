@@ -21,7 +21,7 @@ from .config import (
     RX_BUFFER_SIZE,
     UART_FALLBACK,
 )
-from .gcode import analyze_gcode, clean_line
+from .gcode import analyze_gcode, clean_line, scale_feeds
 from .macros import pen_change_commands, pen_clean_commands, trace_commands
 from .pen import to_machine
 
@@ -51,6 +51,8 @@ class GrblController:
         self.current_file = None
         self.total_lines = 0
         self.sent_lines = 0
+        self.draw_speed = 100  # Percent of the speed in the file, for the job that runs
+        self.max_feed = 0  # Highest feed of a drawing move in mm/min. 0 = no limit
         self.job_started = 0.0  # time.monotonic() at the start of the job
         self.paused_seconds = 0.0  # time that the job waited (pause, pen change)
         self.last_alarm = ""  # plain text of the last ALARM:n
@@ -354,9 +356,12 @@ class GrblController:
 
     # --- Stream a file ------------------------------------------------------
 
-    def start_stream(self, filepath: Path) -> bool:
+    def start_stream(self, filepath: Path, speed: int = 100, limit: int = 0) -> bool:
+        """Start a job. speed: percent of the feed in the file. limit: mm/min, 0 = off."""
         if self.streaming or not self.connected:
             return False
+        self.draw_speed = speed
+        self.max_feed = limit
         self.current_file = filepath.name
         self.abort_flag = False
         self.paused = False
@@ -401,6 +406,13 @@ class GrblController:
         try:
             with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
                 lines = [clean for raw in f if (clean := clean_line(raw))]
+
+            if self.draw_speed != 100 or self.max_feed > 0:
+                lines = scale_feeds(lines, self.draw_speed, self.max_feed)
+                limit = f", limit {self.max_feed} mm/min" if self.max_feed > 0 else ""
+                self.log(
+                    f"Draw speed: {self.draw_speed} % of the speed in the file{limit}."
+                )
 
             self.total_lines = len(lines)
             self.sent_lines = 0

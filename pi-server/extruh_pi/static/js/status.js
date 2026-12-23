@@ -50,6 +50,11 @@
     return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min`;
   }
 
+  // The draw speed of the job that runs: "speed 80 %, max 3000 mm/min"
+  function speedText(d) {
+    return `speed ${d.speed} %` + (d.limit > 0 ? `, max ${d.limit} mm/min` : "");
+  }
+
   // The clock time when the job ends. It uses the clock of this device, not the clock of
   // the Pi (a Pi Zero W has no real-time clock). A job that ends on another day gets a day.
   function finishTime(seconds, now = new Date()) {
@@ -81,9 +86,11 @@
     $("sb-file").textContent = d.streaming && d.file ? d.file : d.selected || "none";
     $("sb-lines").textContent = `${d.sent}/${d.total}`;
 
+    PI.job.setBusy(d.streaming);
     const pct = d.total > 0 ? (d.sent / d.total) * 100 : 0;
     $("progress-fill").style.width = `${pct}%`;
     let text = `Progress: ${pct.toFixed(1)}%${d.streaming ? ` (${d.sent}/${d.total})` : ""}`;
+    if (d.streaming && (d.speed !== 100 || d.limit > 0)) text += ` - ${speedText(d)}`;
     if (d.streaming && d.paused) text = `Paused - ${text}`;
     else if (d.streaming && d.eta_s != null) text += ` - about ${duration(d.eta_s)} left, done at ${finishTime(d.eta_s)}`;
     $("progress-text").textContent = text;

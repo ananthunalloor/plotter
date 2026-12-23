@@ -22,6 +22,14 @@ UPLOAD_DIR = Path(__file__).resolve().parent.parent / "uploads"
 UPLOAD_EXTENSIONS = (".gcode", ".nc", ".gc")
 MAX_UPLOAD_MB = 20
 
+# Draw speed of a job. The page sends it with the start request.
+#   speed : percent of the speed in the G-code file (100 = the file as it is)
+#   limit : highest feed of a drawing move in mm/min (0 = no limit)
+DRAW_SPEED_MIN = 10
+DRAW_SPEED_MAX = 200
+FEED_LIMIT_MIN = 100  # A limit below this is a typing mistake. Use 0 for "no limit".
+FEED_LIMIT_MAX = 20000
+
 # Pen commands. The G-code files and the buttons use these two lines.
 PEN_UP_CMD = "M3 S120"
 PEN_DOWN_CMD = "M3 S40"

@@ -3,7 +3,7 @@
 from flask import Blueprint, current_app, jsonify, render_template, request
 
 from .config import BED_HEIGHT, BED_TOLERANCE, BED_WIDTH, PEN_DOWN_CMD, PEN_UP_CMD
-from .gcode import analyze_gcode, check_bed
+from .gcode import analyze_gcode, check_bed, read_speed_options
 from .jobs import UploadError
 
 bp = Blueprint("main", __name__)
@@ -47,6 +47,8 @@ def status():
             "paused": grbl.paused,
             "alarm": grbl.last_alarm,
             "eta_s": grbl.eta_seconds(),
+            "speed": grbl.draw_speed,
+            "limit": grbl.max_feed,
             "logs": list(grbl.logs),
         }
     )
@@ -115,11 +117,18 @@ def start():
     path = _store().selected_path()
     if not path:
         return jsonify({"error": "Upload or select a file first"}), 400
+    body = _json_body()
+    # A client can send {"speed": 80, "limit": 3000}: the draw speed in percent of the
+    # speed in the file, and the highest feed in mm/min (0 = no limit).
+    try:
+        speed, limit = read_speed_options(body)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
     # A client can send {"force": true} to start a file that leaves the bed.
-    message = None if _json_body().get("force") else _bed_error(path)
+    message = None if body.get("force") else _bed_error(path)
     if message:
         return jsonify({"error": message}), 400
-    return jsonify({"started": _grbl().start_stream(path)})
+    return jsonify({"started": _grbl().start_stream(path, speed, limit)})
 
 
 @bp.route("/trace", methods=["POST"])

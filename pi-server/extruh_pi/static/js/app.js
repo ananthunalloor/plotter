@@ -49,7 +49,13 @@
     const el = event.target.closest("[data-post],[data-cmd],[data-jog],[data-step],[data-tab]");
     if (!el) return;
     const d = el.dataset;
-    if (d.post) {
+    if (d.post === "/start") {
+      try {
+        PI.action(d.post, PI.job.options());
+      } catch (err) {
+        PI.toast(err.message, "error");
+      }
+    } else if (d.post) {
       PI.action(d.post);
     } else if (d.cmd) {
       PI.cmd(d.cmd);

@@ -13,6 +13,20 @@
   </ul>
 
   {{ ui.section("Job", "mt-3") }}
+  {#- Draw speed and speed limit. The page sends them when the job starts (js/job.js). -#}
+  <div class="mb-2 grid grid-cols-2 gap-2">
+    <label class="flex flex-col gap-1 text-xs text-dim">
+      Draw speed (%)
+      <input type="number" id="job-speed" value="100" min="10" max="200" step="5" inputmode="numeric"
+        class="w-full min-w-0 rounded bg-frame px-2.5 py-1.5 text-sm text-ink focus:outline-2 focus:outline-accent disabled:opacity-40">
+    </label>
+    <label class="flex flex-col gap-1 text-xs text-dim">
+      Limit (mm/min, 0 = off)
+      <input type="number" id="job-limit" value="0" min="0" max="20000" step="100" inputmode="numeric"
+        class="w-full min-w-0 rounded bg-frame px-2.5 py-1.5 text-sm text-ink focus:outline-2 focus:outline-accent disabled:opacity-40">
+    </label>
+  </div>
+  <p id="job-hint" class="mb-2 text-xs text-dim" aria-live="polite"></p>
   <div class="grid grid-cols-2 gap-2">
     {{ ui.btn("Start Selected", "primary", data_post="/start") }}
     {{ ui.btn("Trace Bounds", data_post="/trace") }}
