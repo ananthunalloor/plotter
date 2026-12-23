@@ -13,9 +13,10 @@ Complete end-to-end hardware, firmware, and software stack for an A3-sized **Ext
 extruh-a3-plotter/
 ├── .github/workflows/              # CI: lint and CSS check (ci.yml), firmware build (firmware.yml)
 ├── docs/
-│   ├── WIRING.md                   # Pin-to-pin table & ASCII wiring diagram
+│   ├── WIRING.md                   # Pin-to-pin tables & ASCII wiring diagrams (Pico and Arduino Nano)
 │   ├── PEN_LIFT.md                 # Pen lift on a stepper motor: wiring, settings, depth
-│   └── pico-driver-circuit.svg     # Circuit diagram of the Pico driver (Pico, 2x TMC2209, servo, power)
+│   ├── pico-driver-circuit.svg     # Circuit diagram of the Pico driver (Pico, 2-3x TMC2209, servo, power)
+│   └── nano-cnc-shield-circuit.svg # Circuit diagram of the Arduino Nano (CNC shield, 2-3x A4988, servo, power)
 ├── firmware/
 │   ├── build_grblhal.sh            # Builds grblHAL (TMC2209, sensorless homing) for Pico / Pico 2 W
 │   ├── extruh_a3_grblhal.gcode     # Tuned grblHAL $$ configuration

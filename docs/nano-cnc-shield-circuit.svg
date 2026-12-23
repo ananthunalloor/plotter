@@ -1,0 +1,320 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1400" viewBox="0 0 1600 1400" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>ExtruH A3 pen plotter: Arduino Nano circuit</title>
+<desc>Arduino Nano on a CNC Shield V4.0 with A4988 stepper drivers for the X and Y motors, an SG90 pen servo on D11, a 12-24 V supply and a USB cable to the Pi Zero W. An optional A4988 in the Z socket drives a pen-lift stepper motor.</desc>
+<defs><marker id="a2563eb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#2563eb"/></marker><marker id="a0891b2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#0891b2"/></marker><marker id="ad97706" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#d97706"/></marker><marker id="ac026d3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#c026d3"/></marker></defs>
+<rect width="1600" height="1400" fill="#ffffff"/>
+<rect x="380" y="96" width="784" height="1048" rx="14" fill="#eef2f7" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="396" y="120" font-size="13" text-anchor="start" font-weight="700" fill="#64748b">CNC Shield V4.0: the Nano and the A4988 drivers plug into it</text>
+<text x="40" y="42" font-size="24" text-anchor="start" font-weight="700" fill="#0f172a">ExtruH A3 pen plotter: Arduino Nano circuit</text>
+<text x="40" y="66" font-size="13" text-anchor="start" font-weight="400" fill="#64748b">Arduino Nano on a CNC Shield V4.0 with A4988 drivers. USB to the Pi Zero W. 5 V logic.</text>
+<text x="40" y="84" font-size="13" text-anchor="start" font-weight="400" fill="#64748b">Pen lift: SG90 servo on D11 (default) or a stepper motor in the Z socket (dashed).</text>
+<line x1="800" y1="36" x2="826" y2="36" stroke="#2563eb" stroke-width="4" stroke-linecap="round"/>
+<text x="834" y="40" font-size="12.5" text-anchor="start" font-weight="600" fill="#2563eb">STEP</text>
+<line x1="950" y1="36" x2="976" y2="36" stroke="#0891b2" stroke-width="4" stroke-linecap="round"/>
+<text x="984" y="40" font-size="12.5" text-anchor="start" font-weight="600" fill="#0891b2">DIR</text>
+<line x1="1100" y1="36" x2="1126" y2="36" stroke="#d97706" stroke-width="4" stroke-linecap="round"/>
+<text x="1134" y="40" font-size="12.5" text-anchor="start" font-weight="600" fill="#d97706">EN</text>
+<line x1="1250" y1="36" x2="1276" y2="36" stroke="#c026d3" stroke-width="4" stroke-linecap="round"/>
+<text x="1284" y="40" font-size="12.5" text-anchor="start" font-weight="600" fill="#c026d3">PWM</text>
+<line x1="1400" y1="36" x2="1426" y2="36" stroke="#4d7c0f" stroke-width="4" stroke-linecap="round"/>
+<text x="1434" y="40" font-size="12.5" text-anchor="start" font-weight="600" fill="#4d7c0f">5V</text>
+<line x1="800" y1="60" x2="826" y2="60" stroke="#b91c1c" stroke-width="4" stroke-linecap="round"/>
+<text x="834" y="64" font-size="12.5" text-anchor="start" font-weight="600" fill="#b91c1c">VMOT</text>
+<line x1="950" y1="60" x2="976" y2="60" stroke="#1f2937" stroke-width="4" stroke-linecap="round"/>
+<text x="984" y="64" font-size="12.5" text-anchor="start" font-weight="600" fill="#1f2937">GND</text>
+<line x1="1100" y1="60" x2="1126" y2="60" stroke="#64748b" stroke-width="4" stroke-linecap="round"/>
+<text x="1134" y="64" font-size="12.5" text-anchor="start" font-weight="600" fill="#64748b">USB</text>
+<line x1="800" y1="84" x2="826" y2="84" stroke="#64748b" stroke-width="3" stroke-dasharray="7 5"/>
+<text x="834" y="88" font-size="12" text-anchor="start" font-weight="600" fill="#64748b">dashed = option (pen-lift stepper)</text>
+<rect x="40" y="140" width="210" height="200" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
+<text x="145.0" y="164" font-size="15" text-anchor="middle" font-weight="700" fill="#0f172a">Raspberry Pi Zero W</text>
+<text x="145.0" y="182" font-size="11.5" text-anchor="middle" font-weight="400" fill="#64748b">host: pi-server</text>
+<rect x="247" y="197" width="6" height="6" fill="#334155"/>
+<text x="240" y="204" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">USB data port</text>
+<rect x="410" y="140" width="240" height="840" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
+<text x="530.0" y="164" font-size="15" text-anchor="middle" font-weight="700" fill="#0f172a">Arduino Nano</text>
+<text x="530.0" y="182" font-size="11.5" text-anchor="middle" font-weight="400" fill="#64748b">ATmega328P, 16 MHz, 5 V</text>
+<rect x="407" y="197" width="6" height="6" fill="#334155"/>
+<text x="420" y="204" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">USB (mini / micro)</text>
+<rect x="407" y="577" width="6" height="6" fill="#334155"/>
+<text x="420" y="584" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">D11  PEN SERVO</text>
+<rect x="647" y="197" width="6" height="6" fill="#334155"/>
+<text x="640" y="204" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">D5  X_STEP</text>
+<rect x="647" y="227" width="6" height="6" fill="#334155"/>
+<text x="640" y="234" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">D2  X_DIR</text>
+<rect x="647" y="257" width="6" height="6" fill="#334155"/>
+<text x="640" y="264" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">D8  EN</text>
+<rect x="647" y="537" width="6" height="6" fill="#334155"/>
+<text x="640" y="544" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">D6  Y_STEP</text>
+<rect x="647" y="567" width="6" height="6" fill="#334155"/>
+<text x="640" y="574" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">D3  Y_DIR</text>
+<rect x="647" y="877" width="6" height="6" fill="#334155"/>
+<text x="640" y="884" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">D7  Z_STEP</text>
+<rect x="647" y="907" width="6" height="6" fill="#334155"/>
+<text x="640" y="914" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">D4  Z_DIR</text>
+<text x="640" y="950" font-size="11" text-anchor="end" font-weight="400" fill="#64748b" font-style="italic">Z pins: option only</text>
+<text x="640" y="290" font-size="10.5" text-anchor="end" font-weight="400" fill="#64748b" font-style="italic">pins for SHIELD_STEP_DIR_SWAPPED 1</text>
+<text x="640" y="305" font-size="10.5" text-anchor="end" font-weight="400" fill="#64748b" font-style="italic">(the default in the sketch)</text>
+<path d="M250,200 L410,200" fill="none" stroke="#64748b" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="330.0" y="180" font-size="11.5" text-anchor="middle" font-weight="600" fill="#64748b">USB cable + OTG adapter</text>
+<text x="330.0" y="216" font-size="11" text-anchor="middle" font-weight="400" fill="#64748b">/dev/ttyUSB0 (CH340)</text>
+<text x="330.0" y="230" font-size="11" text-anchor="middle" font-weight="400" fill="#64748b">or /dev/ttyACM0</text>
+<text x="330.0" y="252" font-size="11" text-anchor="middle" font-weight="400" fill="#64748b">5 V power for the Nano</text>
+<text x="330.0" y="266" font-size="11" text-anchor="middle" font-weight="400" fill="#64748b">comes from the Pi</text>
+<rect x="930" y="140" width="210" height="300" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
+<text x="1035.0" y="164" font-size="15" text-anchor="middle" font-weight="700" fill="#0f172a">A4988 (X socket)</text>
+<text x="1035.0" y="182" font-size="11.5" text-anchor="middle" font-weight="400" fill="#64748b">Motor A, X axis</text>
+<rect x="927" y="197" width="6" height="6" fill="#334155"/>
+<text x="940" y="204" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">STEP</text>
+<rect x="927" y="227" width="6" height="6" fill="#334155"/>
+<text x="940" y="234" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">DIR</text>
+<rect x="927" y="257" width="6" height="6" fill="#334155"/>
+<text x="940" y="264" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">EN</text>
+<rect x="1137" y="187" width="6" height="6" fill="#334155"/>
+<text x="1130" y="194" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">VMOT</text>
+<rect x="1137" y="222" width="6" height="6" fill="#334155"/>
+<text x="1130" y="229" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">GND</text>
+<rect x="1137" y="267" width="6" height="6" fill="#334155"/>
+<text x="1130" y="274" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">2B</text>
+<rect x="1137" y="297" width="6" height="6" fill="#334155"/>
+<text x="1130" y="304" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">2A</text>
+<rect x="1137" y="327" width="6" height="6" fill="#334155"/>
+<text x="1130" y="334" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">1A</text>
+<rect x="1137" y="357" width="6" height="6" fill="#334155"/>
+<text x="1130" y="364" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">1B</text>
+<rect x="1137" y="397" width="6" height="6" fill="#334155"/>
+<text x="1130" y="404" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">VDD</text>
+<path d="M1140,190 L1202,190" fill="none" stroke="#b91c1c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="1202" y1="182" x2="1202" y2="198" stroke="#b91c1c" stroke-width="3.2"/>
+<text x="1210" y="194" font-size="12" text-anchor="start" font-weight="700" fill="#b91c1c">VMOT</text>
+<path d="M1140,225 L1172,225" fill="none" stroke="#1f2937" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="1172" y1="211" x2="1172" y2="239" stroke="#1f2937" stroke-width="2.2"/>
+<line x1="1176" y1="216" x2="1176" y2="234" stroke="#1f2937" stroke-width="2.2"/>
+<line x1="1180" y1="221" x2="1180" y2="229" stroke="#1f2937" stroke-width="2.2"/>
+<text x="1190" y="229" font-size="11.5" text-anchor="start" font-weight="600" fill="#1f2937">GND</text>
+<path d="M1140,400 L1180,400" fill="none" stroke="#4d7c0f" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="1180" y1="392" x2="1180" y2="408" stroke="#4d7c0f" stroke-width="3.2"/>
+<text x="1188" y="404" font-size="12" text-anchor="start" font-weight="700" fill="#4d7c0f">5V</text>
+<rect x="1300" y="230" width="200" height="160" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
+<text x="1400.0" y="254" font-size="14" text-anchor="middle" font-weight="700" fill="#0f172a">Motor A (X)</text>
+<text x="1400.0" y="272" font-size="11.5" text-anchor="middle" font-weight="400" fill="#64748b">NEMA 17, 1.8 deg</text>
+<path d="M1140,270 L1300,270" fill="none" stroke="#334155" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="1297" y="267" width="6" height="6" fill="#334155"/>
+<text x="1310" y="274" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">B-</text>
+<text x="1164" y="265" font-size="10" text-anchor="start" font-weight="400" fill="#64748b">2B</text>
+<path d="M1140,300 L1300,300" fill="none" stroke="#334155" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="1297" y="297" width="6" height="6" fill="#334155"/>
+<text x="1310" y="304" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">B+</text>
+<text x="1164" y="295" font-size="10" text-anchor="start" font-weight="400" fill="#64748b">2A</text>
+<path d="M1140,330 L1300,330" fill="none" stroke="#334155" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="1297" y="327" width="6" height="6" fill="#334155"/>
+<text x="1310" y="334" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">A+</text>
+<text x="1164" y="325" font-size="10" text-anchor="start" font-weight="400" fill="#64748b">1A</text>
+<path d="M1140,360 L1300,360" fill="none" stroke="#334155" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="1297" y="357" width="6" height="6" fill="#334155"/>
+<text x="1310" y="364" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">A-</text>
+<text x="1164" y="355" font-size="10" text-anchor="start" font-weight="400" fill="#64748b">1B</text>
+<rect x="930" y="480" width="210" height="300" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
+<text x="1035.0" y="504" font-size="15" text-anchor="middle" font-weight="700" fill="#0f172a">A4988 (Y socket)</text>
+<text x="1035.0" y="522" font-size="11.5" text-anchor="middle" font-weight="400" fill="#64748b">Motor B, Y axis</text>
+<rect x="927" y="537" width="6" height="6" fill="#334155"/>
+<text x="940" y="544" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">STEP</text>
+<rect x="927" y="567" width="6" height="6" fill="#334155"/>
+<text x="940" y="574" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">DIR</text>
+<rect x="927" y="597" width="6" height="6" fill="#334155"/>
+<text x="940" y="604" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">EN</text>
+<rect x="1137" y="527" width="6" height="6" fill="#334155"/>
+<text x="1130" y="534" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">VMOT</text>
+<rect x="1137" y="562" width="6" height="6" fill="#334155"/>
+<text x="1130" y="569" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">GND</text>
+<rect x="1137" y="607" width="6" height="6" fill="#334155"/>
+<text x="1130" y="614" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">2B</text>
+<rect x="1137" y="637" width="6" height="6" fill="#334155"/>
+<text x="1130" y="644" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">2A</text>
+<rect x="1137" y="667" width="6" height="6" fill="#334155"/>
+<text x="1130" y="674" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">1A</text>
+<rect x="1137" y="697" width="6" height="6" fill="#334155"/>
+<text x="1130" y="704" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">1B</text>
+<rect x="1137" y="737" width="6" height="6" fill="#334155"/>
+<text x="1130" y="744" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">VDD</text>
+<path d="M1140,530 L1202,530" fill="none" stroke="#b91c1c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="1202" y1="522" x2="1202" y2="538" stroke="#b91c1c" stroke-width="3.2"/>
+<text x="1210" y="534" font-size="12" text-anchor="start" font-weight="700" fill="#b91c1c">VMOT</text>
+<path d="M1140,565 L1172,565" fill="none" stroke="#1f2937" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="1172" y1="551" x2="1172" y2="579" stroke="#1f2937" stroke-width="2.2"/>
+<line x1="1176" y1="556" x2="1176" y2="574" stroke="#1f2937" stroke-width="2.2"/>
+<line x1="1180" y1="561" x2="1180" y2="569" stroke="#1f2937" stroke-width="2.2"/>
+<text x="1190" y="569" font-size="11.5" text-anchor="start" font-weight="600" fill="#1f2937">GND</text>
+<path d="M1140,740 L1180,740" fill="none" stroke="#4d7c0f" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="1180" y1="732" x2="1180" y2="748" stroke="#4d7c0f" stroke-width="3.2"/>
+<text x="1188" y="744" font-size="12" text-anchor="start" font-weight="700" fill="#4d7c0f">5V</text>
+<rect x="1300" y="570" width="200" height="160" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
+<text x="1400.0" y="594" font-size="14" text-anchor="middle" font-weight="700" fill="#0f172a">Motor B (Y)</text>
+<text x="1400.0" y="612" font-size="11.5" text-anchor="middle" font-weight="400" fill="#64748b">NEMA 17, 1.8 deg</text>
+<path d="M1140,610 L1300,610" fill="none" stroke="#334155" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="1297" y="607" width="6" height="6" fill="#334155"/>
+<text x="1310" y="614" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">B-</text>
+<text x="1164" y="605" font-size="10" text-anchor="start" font-weight="400" fill="#64748b">2B</text>
+<path d="M1140,640 L1300,640" fill="none" stroke="#334155" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="1297" y="637" width="6" height="6" fill="#334155"/>
+<text x="1310" y="644" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">B+</text>
+<text x="1164" y="635" font-size="10" text-anchor="start" font-weight="400" fill="#64748b">2A</text>
+<path d="M1140,670 L1300,670" fill="none" stroke="#334155" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="1297" y="667" width="6" height="6" fill="#334155"/>
+<text x="1310" y="674" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">A+</text>
+<text x="1164" y="665" font-size="10" text-anchor="start" font-weight="400" fill="#64748b">1A</text>
+<path d="M1140,700 L1300,700" fill="none" stroke="#334155" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="1297" y="697" width="6" height="6" fill="#334155"/>
+<text x="1310" y="704" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">A-</text>
+<text x="1164" y="695" font-size="10" text-anchor="start" font-weight="400" fill="#64748b">1B</text>
+<rect x="930" y="820" width="210" height="300" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="1035.0" y="844" font-size="15" text-anchor="middle" font-weight="700" fill="#0f172a">A4988 (Z socket, option)</text>
+<text x="1035.0" y="862" font-size="11.5" text-anchor="middle" font-weight="400" fill="#64748b">Pen lift, Z axis</text>
+<rect x="927" y="877" width="6" height="6" fill="#334155"/>
+<text x="940" y="884" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">STEP</text>
+<rect x="927" y="907" width="6" height="6" fill="#334155"/>
+<text x="940" y="914" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">DIR</text>
+<rect x="927" y="937" width="6" height="6" fill="#334155"/>
+<text x="940" y="944" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">EN</text>
+<rect x="1137" y="867" width="6" height="6" fill="#334155"/>
+<text x="1130" y="874" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">VMOT</text>
+<rect x="1137" y="902" width="6" height="6" fill="#334155"/>
+<text x="1130" y="909" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">GND</text>
+<rect x="1137" y="947" width="6" height="6" fill="#334155"/>
+<text x="1130" y="954" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">2B</text>
+<rect x="1137" y="977" width="6" height="6" fill="#334155"/>
+<text x="1130" y="984" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">2A</text>
+<rect x="1137" y="1007" width="6" height="6" fill="#334155"/>
+<text x="1130" y="1014" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">1A</text>
+<rect x="1137" y="1037" width="6" height="6" fill="#334155"/>
+<text x="1130" y="1044" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">1B</text>
+<rect x="1137" y="1077" width="6" height="6" fill="#334155"/>
+<text x="1130" y="1084" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">VDD</text>
+<path d="M1140,870 L1202,870" fill="none" stroke="#b91c1c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="1202" y1="862" x2="1202" y2="878" stroke="#b91c1c" stroke-width="3.2"/>
+<text x="1210" y="874" font-size="12" text-anchor="start" font-weight="700" fill="#b91c1c">VMOT</text>
+<path d="M1140,905 L1172,905" fill="none" stroke="#1f2937" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="1172" y1="891" x2="1172" y2="919" stroke="#1f2937" stroke-width="2.2"/>
+<line x1="1176" y1="896" x2="1176" y2="914" stroke="#1f2937" stroke-width="2.2"/>
+<line x1="1180" y1="901" x2="1180" y2="909" stroke="#1f2937" stroke-width="2.2"/>
+<text x="1190" y="909" font-size="11.5" text-anchor="start" font-weight="600" fill="#1f2937">GND</text>
+<path d="M1140,1080 L1180,1080" fill="none" stroke="#4d7c0f" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="1180" y1="1072" x2="1180" y2="1088" stroke="#4d7c0f" stroke-width="3.2"/>
+<text x="1188" y="1084" font-size="12" text-anchor="start" font-weight="700" fill="#4d7c0f">5V</text>
+<rect x="1300" y="910" width="200" height="160" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="1400.0" y="934" font-size="14" text-anchor="middle" font-weight="700" fill="#0f172a">Pen motor (Z)</text>
+<text x="1400.0" y="952" font-size="11.5" text-anchor="middle" font-weight="400" fill="#64748b">stepper, T8 screw</text>
+<path d="M1140,950 L1300,950" fill="none" stroke="#334155" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="1297" y="947" width="6" height="6" fill="#334155"/>
+<text x="1310" y="954" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">B-</text>
+<text x="1164" y="945" font-size="10" text-anchor="start" font-weight="400" fill="#64748b">2B</text>
+<path d="M1140,980 L1300,980" fill="none" stroke="#334155" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="1297" y="977" width="6" height="6" fill="#334155"/>
+<text x="1310" y="984" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">B+</text>
+<text x="1164" y="975" font-size="10" text-anchor="start" font-weight="400" fill="#64748b">2A</text>
+<path d="M1140,1010 L1300,1010" fill="none" stroke="#334155" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="1297" y="1007" width="6" height="6" fill="#334155"/>
+<text x="1310" y="1014" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">A+</text>
+<text x="1164" y="1005" font-size="10" text-anchor="start" font-weight="400" fill="#64748b">1A</text>
+<path d="M1140,1040 L1300,1040" fill="none" stroke="#334155" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="1297" y="1037" width="6" height="6" fill="#334155"/>
+<text x="1310" y="1044" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">A-</text>
+<text x="1164" y="1035" font-size="10" text-anchor="start" font-weight="400" fill="#64748b">1B</text>
+<path d="M650,200 L930,200" fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a2563eb)"/>
+<path d="M650,230 L930,230" fill="none" stroke="#0891b2" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a0891b2)"/>
+<path d="M650,540 L930,540" fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a2563eb)"/>
+<path d="M650,570 L930,570" fill="none" stroke="#0891b2" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#a0891b2)"/>
+<path d="M650,880 L930,880" fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 5" marker-end="url(#a2563eb)"/>
+<path d="M650,910 L930,910" fill="none" stroke="#0891b2" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 5" marker-end="url(#a0891b2)"/>
+<path d="M650,260 L870,260 L930,260" fill="none" stroke="#d97706" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ad97706)"/>
+<path d="M870,260 L870,600 L930,600" fill="none" stroke="#d97706" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ad97706)"/>
+<path d="M870,600 L870,940 L930,940" fill="none" stroke="#d97706" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 5" marker-end="url(#ad97706)"/>
+<circle cx="870" cy="260" r="4" fill="#d97706"/>
+<circle cx="870" cy="600" r="4" fill="#d97706"/>
+<text x="878" y="410" font-size="11.5" text-anchor="start" font-weight="700" fill="#d97706">EN</text>
+<text x="878" y="425" font-size="11" text-anchor="start" font-weight="400" fill="#64748b">shared</text>
+<rect x="40" y="508" width="210" height="160" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
+<text x="145.0" y="532" font-size="15" text-anchor="middle" font-weight="700" fill="#0f172a">SG90 pen servo</text>
+<text x="145.0" y="550" font-size="11.5" text-anchor="middle" font-weight="400" fill="#64748b">default pen lift, 50 Hz PWM</text>
+<rect x="247" y="577" width="6" height="6" fill="#334155"/>
+<text x="240" y="584" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">Signal (orange)</text>
+<rect x="247" y="607" width="6" height="6" fill="#334155"/>
+<text x="240" y="614" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">VCC (red)</text>
+<rect x="247" y="637" width="6" height="6" fill="#334155"/>
+<text x="240" y="644" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">GND (brown)</text>
+<path d="M250,580 L410,580" fill="none" stroke="#c026d3" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ac026d3)"/>
+<text x="294" y="570" font-size="11.5" text-anchor="middle" font-weight="600" fill="#c026d3">pen PWM</text>
+<path d="M250,640 L272,640" fill="none" stroke="#1f2937" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="272" y1="626" x2="272" y2="654" stroke="#1f2937" stroke-width="2.2"/>
+<line x1="276" y1="631" x2="276" y2="649" stroke="#1f2937" stroke-width="2.2"/>
+<line x1="280" y1="636" x2="280" y2="644" stroke="#1f2937" stroke-width="2.2"/>
+<text x="290" y="644" font-size="11.5" text-anchor="start" font-weight="600" fill="#1f2937">GND</text>
+<rect x="40" y="730" width="210" height="120" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
+<text x="145.0" y="754" font-size="15" text-anchor="middle" font-weight="700" fill="#0f172a">5 V buck / BEC</text>
+<text x="145.0" y="772" font-size="11.5" text-anchor="middle" font-weight="400" fill="#64748b">from 12-24 V</text>
+<rect x="247" y="787" width="6" height="6" fill="#334155"/>
+<text x="240" y="794" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">OUT 5 V</text>
+<path d="M250,610 L330,610 L330,790 L250,790" fill="none" stroke="#4d7c0f" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="322" y="705" font-size="12" text-anchor="end" font-weight="700" fill="#4d7c0f">5 V</text>
+<text x="322" y="720" font-size="10.5" text-anchor="end" font-weight="400" fill="#64748b">join its GND</text>
+<rect x="87" y="847" width="6" height="6" fill="#334155"/>
+<rect x="197" y="847" width="6" height="6" fill="#334155"/>
+<text x="90" y="838" font-size="12.5" text-anchor="middle" font-weight="400" fill="#0f172a">IN+</text>
+<text x="200" y="838" font-size="12.5" text-anchor="middle" font-weight="400" fill="#0f172a">IN-</text>
+<path d="M90,850 L90,868" fill="none" stroke="#b91c1c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="80" y1="868" x2="100" y2="868" stroke="#b91c1c" stroke-width="3.2"/>
+<text x="90" y="884" font-size="12" text-anchor="middle" font-weight="700" fill="#b91c1c">VMOT</text>
+<path d="M200,850 L200,864" fill="none" stroke="#1f2937" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M200,864 L200,872" fill="none" stroke="#1f2937" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="186" y1="872" x2="214" y2="872" stroke="#1f2937" stroke-width="2.2"/>
+<line x1="191" y1="876" x2="209" y2="876" stroke="#1f2937" stroke-width="2.2"/>
+<line x1="196" y1="880" x2="204" y2="880" stroke="#1f2937" stroke-width="2.2"/>
+<rect x="40" y="920" width="210" height="100" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
+<text x="145.0" y="944" font-size="15" text-anchor="middle" font-weight="700" fill="#0f172a">12-24 V DC supply</text>
+<text x="145.0" y="962" font-size="11.5" text-anchor="middle" font-weight="400" fill="#64748b">to the shield terminal</text>
+<rect x="247" y="972" width="6" height="6" fill="#334155"/>
+<text x="240" y="979" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">+</text>
+<rect x="247" y="997" width="6" height="6" fill="#334155"/>
+<text x="240" y="1004" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">-</text>
+<path d="M250,975 L312,975" fill="none" stroke="#b91c1c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="312" y1="967" x2="312" y2="983" stroke="#b91c1c" stroke-width="3.2"/>
+<text x="320" y="979" font-size="12" text-anchor="start" font-weight="700" fill="#b91c1c">VMOT</text>
+<path d="M250,1000 L282,1000" fill="none" stroke="#1f2937" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="282" y1="986" x2="282" y2="1014" stroke="#1f2937" stroke-width="2.2"/>
+<line x1="286" y1="991" x2="286" y2="1009" stroke="#1f2937" stroke-width="2.2"/>
+<line x1="290" y1="996" x2="290" y2="1004" stroke="#1f2937" stroke-width="2.2"/>
+<text x="300" y="1004" font-size="11.5" text-anchor="start" font-weight="600" fill="#1f2937">GND</text>
+<path d="M274,975 L274,983.5" fill="none" stroke="#b91c1c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M274,991.5 L274,1000" fill="none" stroke="#b91c1c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="264" y1="983.5" x2="284" y2="983.5" stroke="#b91c1c" stroke-width="2.4"/>
+<line x1="264" y1="991.5" x2="284" y2="991.5" stroke="#b91c1c" stroke-width="2.4"/>
+<circle cx="274" cy="975" r="4" fill="#b91c1c"/>
+<circle cx="274" cy="1000" r="4" fill="#1f2937"/>
+<text x="290" y="958" font-size="11" text-anchor="start" font-weight="500" fill="#64748b">100 µF 35 V</text>
+<rect x="40" y="1190" width="480" height="196" rx="8" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="54" y="1214" font-size="14" text-anchor="start" font-weight="700" fill="#0f172a">Notes</text>
+<text x="54" y="1238" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">Same label = same wire. All GND are joined.</text>
+<text x="54" y="1258" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">The Nano and the A4988 drivers plug into the shield.</text>
+<text x="54" y="1278" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">The Nano gets its 5 V from the Pi over USB.</text>
+<text x="54" y="1298" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">EN (D8) is active low. All drivers share it.</text>
+<text x="54" y="1318" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">No limit switches: put the head in the corner (X0 Y0)</text>
+<text x="54" y="1338" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">before you connect. The Nano restarts when the port opens.</text>
+<text x="54" y="1358" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">Do not wire Nano TX/RX (5 V) to the Pi GPIO (3.3 V). Use USB.</text>
+<rect x="560" y="1190" width="480" height="196" rx="8" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+<text x="574" y="1214" font-size="14" text-anchor="start" font-weight="700" fill="#0f172a">Pins and microsteps</text>
+<text x="574" y="1238" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">Default (SHIELD_STEP_DIR_SWAPPED 1):</text>
+<text x="574" y="1258" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">  STEP D5 / D6 / D7, DIR D2 / D3 / D4  (X / Y / Z)</text>
+<text x="574" y="1278" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">With 0: STEP D2 / D3 / D4, DIR D5 / D6 / D7.</text>
+<text x="574" y="1298" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">Motors only buzz: change this define.</text>
+<text x="574" y="1318" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">Microsteps 1/8: jumpers MS1 and MS2 on the shield.</text>
+<text x="574" y="1338" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">Many clones ignore the jumpers. Test: G91 G1 X10 F600,</text>
+<text x="574" y="1358" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">then fix MICROSTEPS in the sketch.</text>
+<rect x="1080" y="1190" width="480" height="176" rx="8" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="1094" y="1214" font-size="14" text-anchor="start" font-weight="700" fill="#0f172a">Pen lift: choose one</text>
+<text x="1094" y="1238" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">Servo (default): D11, PEN_LIFT_STEPPER 0.</text>
+<text x="1094" y="1258" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">Stepper: A4988 in the Z socket, PEN_LIFT_STEPPER 1.</text>
+<text x="1094" y="1278" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">The servo pin D11 is not used then.</text>
+<text x="1094" y="1298" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">Servo power: 5 V BEC, not the Nano 5 V pin.</text>
+<text x="1094" y="1318" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">The pen must be UP when the Nano starts (Z = 0).</text>
+<text x="1094" y="1338" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">Details: docs/PEN_LIFT.md</text>
+</svg>
