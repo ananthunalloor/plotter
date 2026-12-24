@@ -7,14 +7,28 @@ from pathlib import Path
 BAUD_RATE = 115200
 RX_BUFFER_SIZE = 128  # grblHAL receive buffer, in bytes
 PICO_VID = 0x2E8A
-UART_FALLBACK = "/dev/serial0"
+# USB vendor IDs of the driver boards, best first. The server uses the first board that
+# it finds in this list. A USB serial port with another ID is the last choice.
+BOARD_VIDS = (
+    (PICO_VID, "Raspberry Pi Pico"),
+    (0x1A86, "CH340 (Arduino Nano clone)"),
+    (0x0403, "FTDI (Arduino Nano)"),
+    (0x2341, "Arduino"),
+    (0x2A03, "Arduino"),
+    (0x10C4, "CP210x"),
+)
+UART_FALLBACK = "/dev/serial0"  # Only on a Raspberry Pi. Other devices do not have it.
 # Seconds to wait after the port opens. An Arduino Nano resets then and needs about 2.5 s.
 CONNECT_DELAY = 2.5
 # After that, the board has this many seconds to answer the status request "?".
 # No answer: the server does not say "Connected" (wrong port, wrong baud rate).
 CONNECT_TIMEOUT = 6.0
+# A line from the board can come in two parts. The server waits this many seconds for the
+# second part. After that it uses the first part alone.
+PARTIAL_LINE_TIMEOUT = 2.0
 # Serial port. Empty: the server finds the port. To use one port, set the environment
-# variable EXTRUH_PORT (for example /dev/ttyUSB0 for an Arduino Nano with a CH340 chip).
+# variable EXTRUH_PORT or start the server with --serial-port. Examples:
+# /dev/ttyUSB0 (Linux), /dev/cu.usbserial-1410 (Mac), COM3 (Windows).
 PORT_OVERRIDE = os.environ.get("EXTRUH_PORT", "").strip()
 
 # Files
@@ -56,7 +70,13 @@ BED_TOLERANCE = 0.5  # mm outside the bed that a job may go (rounding of the G-c
 PEN_CHANGE_POS = (210.0, 10.0)  # Front-center position, easy to reach
 PEN_CLEAN_POS = (10.0, 10.0)  # Corner zone for the scribble and prime
 
-# Web server
-HOST = "0.0.0.0"
-PORT = 5000
+# Web server. Set them with --host and --web-port, or with the environment variables
+# EXTRUH_HOST and EXTRUH_WEB_PORT. Host 127.0.0.1 = only this device can open the page.
+HOST = os.environ.get("EXTRUH_HOST", "").strip() or "0.0.0.0"
+try:
+    PORT = int(os.environ.get("EXTRUH_WEB_PORT", "").strip() or "5000")
+except ValueError:
+    raise SystemExit("EXTRUH_WEB_PORT must be a number from 1 to 65535.") from None
+if not 1 <= PORT <= 65535:
+    raise SystemExit("EXTRUH_WEB_PORT must be a number from 1 to 65535.")
 THREADS = 6  # waitress worker threads. The server must run as ONE process (the state is in memory).

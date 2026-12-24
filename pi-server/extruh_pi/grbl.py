@@ -1,7 +1,6 @@
 """The serial link to grblHAL: connect, read the status, stream a file."""
 
 import collections
-import os
 import threading
 import time
 from pathlib import Path
@@ -14,7 +13,7 @@ from .config import (
     BAUD_RATE,
     CONNECT_DELAY,
     CONNECT_TIMEOUT,
-    PICO_VID,
+    PARTIAL_LINE_TIMEOUT,
     PEN_LIFT,
     PEN_UP_CMD,
     PORT_OVERRIDE,
@@ -24,10 +23,13 @@ from .config import (
 from .gcode import analyze_gcode, clean_line, scale_feeds
 from .macros import pen_change_commands, pen_clean_commands, trace_commands
 from .pen import to_machine
+from .ports import choose_port, explain_serial_error, no_board_hint
 
 
 class GrblController:
-    def __init__(self):
+    def __init__(self, echo: bool = False):
+        """echo: also print each log line to the console (the terminal or the journal)."""
+        self.echo = echo
         self.ser = None
         self.port_name = None
         self.board = (
@@ -37,6 +39,11 @@ class GrblController:
         self._connect_error = (
             ""  # The last connect message, so the log does not repeat it
         )
+        self._port_note = (
+            ""  # The last note about the port, so the log does not repeat it
+        )
+        self._partial = b""  # The first part of a line that came in two parts
+        self._partial_since = 0.0
         self.write_lock = threading.Lock()
         self.buf_cond = threading.Condition()
 
@@ -70,22 +77,45 @@ class GrblController:
         threading.Thread(target=self._poll_loop, daemon=True).start()
 
     def log(self, msg: str):
-        self.logs.append(f"[{time.strftime('%H:%M:%S')}] {msg}")
+        line = f"[{time.strftime('%H:%M:%S')}] {msg}"
+        self.logs.append(line)
+        if self.echo:
+            try:
+                try:
+                    print(line, flush=True)
+                except UnicodeEncodeError:  # An old Windows console
+                    print(line.encode("ascii", "replace").decode("ascii"), flush=True)
+            except (OSError, ValueError):
+                self.echo = False  # The console is closed. Keep the log in memory only.
 
     # --- Connection ---------------------------------------------------------
 
     def _find_port(self):
+        """The port to open, or None. It logs one note for each problem."""
         if PORT_OVERRIDE:
             return PORT_OVERRIDE
-        for p in serial.tools.list_ports.comports():
-            if p.vid == PICO_VID:
-                return p.device
-        for p in serial.tools.list_ports.comports():
-            if "ttyACM" in p.device or "ttyUSB" in p.device:
-                return p.device
-        if os.path.exists(UART_FALLBACK):
-            return UART_FALLBACK
-        return None
+        choice = choose_port(serial.tools.list_ports.comports(), UART_FALLBACK)
+        if choice.device is None:
+            self._note(
+                "No driver board found. Connect the board with a USB cable. "
+                "To see the serial ports, start the server with --list-ports. "
+                + no_board_hint()
+            )
+            return None
+        if choice.others:
+            self._note(
+                f"More than one board found ({', '.join(choice.others)}). "
+                f"The server uses {choice.device}. "
+                "To use another one, start the server with --serial-port."
+            )
+        else:
+            self._port_note = ""
+        return choice.device
+
+    def _note(self, message: str):
+        if message != self._port_note:  # One message for each problem
+            self._port_note = message
+            self.log(message.strip())
 
     def _wait_for_board(self, ser) -> str:
         """Wait until the board answers. Return the name that it printed at its start.
@@ -146,6 +176,9 @@ class GrblController:
                         self._read_loop()
                     except Exception as e:
                         message = f"Connect failed ({port}): {e}"
+                        hint = explain_serial_error(e, port)
+                        if hint:
+                            message += f" {hint}"
                         if (
                             message != self._connect_error
                         ):  # One message for each problem
@@ -154,7 +187,31 @@ class GrblController:
                         self._disconnect()
             time.sleep(2.0)
 
+    def _next_line(self, ser) -> bytes:
+        """The next full line from the board. Empty: no complete line yet.
+
+        readline() gives back half a line when its time runs out in the middle of the line
+        (a slow USB serial driver, a busy computer). The half line waits here for the rest.
+        Without this, a split "ok" is lost and the stream waits for it for ever.
+        """
+        raw = ser.readline()
+        if self._partial:
+            if raw:
+                raw = self._partial + raw
+                self._partial = b""
+            elif time.monotonic() - self._partial_since > PARTIAL_LINE_TIMEOUT:
+                raw, self._partial = self._partial, b""
+                return raw  # The rest never came. Use the first part alone.
+            else:
+                return b""
+        if raw and not raw.endswith(b"\n"):
+            self._partial = raw
+            self._partial_since = time.monotonic()
+            return b""
+        return raw
+
     def _disconnect(self):
+        self._partial = b""
         with self.buf_cond:
             if self.ser:
                 try:
@@ -175,7 +232,7 @@ class GrblController:
     def _read_loop(self):
         while self.connected:
             try:
-                raw = self.ser.readline()
+                raw = self._next_line(self.ser)
                 if not raw:
                     continue
                 line = raw.decode("utf-8", errors="ignore").strip()

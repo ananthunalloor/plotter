@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Set up the Raspberry Pi Zero W for the ExtruH Pi server.
+# It also works on other Linux devices with apt and systemd (another Pi, Orange Pi,
+# a PC with Debian or Ubuntu). It skips the steps that only Raspberry Pi OS has.
 #
 # Usage: scripts/setup_pi.sh [--hostname NAME | --keep-hostname] [--pen-lift servo|stepper]
 #                            [--port DEVICE]
@@ -21,7 +23,7 @@ CHANGE_HOSTNAME=1
 PEN_LIFT="servo"
 BOARD_PORT=""
 
-usage() { sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while (( $# )); do
   case "$1" in
@@ -57,24 +59,56 @@ if (( CHANGE_HOSTNAME )) && [[ ! "${NEW_HOSTNAME}" =~ ^[a-z0-9]([a-z0-9-]{0,61}[
   exit 2
 fi
 
+have() { command -v "$1" >/dev/null 2>&1; }
+
 echo "==> [1/6] Updating OS and installing Python venv and avahi (for the .local name)..."
-sudo apt-get update
-sudo apt-get install -y python3-venv python3-pip avahi-daemon
+if have apt-get; then
+  sudo apt-get update
+  sudo apt-get install -y python3-venv python3-pip avahi-daemon
+else
+  echo "[SKIP] apt-get not found. Install python3 with venv and pip (and avahi) yourself."
+fi
 
 echo "==> [2/6] Enabling hardware UART (/dev/serial0) & disabling serial console..."
-sudo raspi-config nonint do_serial_cons 1
-sudo raspi-config nonint do_serial_hw 0
+if have raspi-config; then
+  sudo raspi-config nonint do_serial_cons 1
+  sudo raspi-config nonint do_serial_hw 0
+else
+  echo "[SKIP] raspi-config not found: this is not Raspberry Pi OS. The UART fallback is not set up."
+  echo "       The USB cable to the board works without it."
+fi
 
-echo "==> [3/6] Adding '${CURRENT_USER}' to dialout group..."
-sudo usermod -aG dialout "${CURRENT_USER}"
+echo "==> [3/6] Adding '${CURRENT_USER}' to the serial port group..."
+if getent group dialout >/dev/null; then
+  sudo usermod -aG dialout "${CURRENT_USER}"
+elif getent group uucp >/dev/null; then
+  sudo usermod -aG uucp "${CURRENT_USER}"
+else
+  echo "[SKIP] No 'dialout' or 'uucp' group. Give '${CURRENT_USER}' access to the serial port yourself."
+fi
 
 if (( CHANGE_HOSTNAME )); then
-  echo "==> [4/6] Setting the host name to '${NEW_HOSTNAME}'..."
-  sudo raspi-config nonint do_hostname "${NEW_HOSTNAME}"
-  PAGE_HOST="${NEW_HOSTNAME}.local"
+  if have raspi-config; then
+    echo "==> [4/6] Setting the host name to '${NEW_HOSTNAME}'..."
+    sudo raspi-config nonint do_hostname "${NEW_HOSTNAME}"
+    PAGE_HOST="${NEW_HOSTNAME}.local"
+  elif have hostnamectl; then
+    echo "==> [4/6] Setting the host name to '${NEW_HOSTNAME}'..."
+    sudo hostnamectl set-hostname "${NEW_HOSTNAME}"
+    PAGE_HOST="${NEW_HOSTNAME}.local"
+  else
+    echo "==> [4/6] [SKIP] No tool to set the host name. Keeping '$(hostname)'."
+    PAGE_HOST="$(hostname).local"
+  fi
 else
   echo "==> [4/6] Keeping the host name '$(hostname)'."
   PAGE_HOST="$(hostname).local"
+fi
+
+if ! have python3 || ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)'; then
+  echo "[ERROR] The server needs Python 3.10 or newer. Found: $(python3 --version 2>&1 || echo 'no python3')." >&2
+  echo "        Use Raspberry Pi OS Bookworm (or newer), or install a newer Python." >&2
+  exit 1
 fi
 
 echo "==> [5/6] Setting up Python virtual environment..."
@@ -82,6 +116,14 @@ mkdir -p "${SERVER_DIR}/uploads"
 python3 -m venv "${SERVER_DIR}/venv"
 "${SERVER_DIR}/venv/bin/pip" install --upgrade pip
 "${SERVER_DIR}/venv/bin/pip" install -r "${SERVER_DIR}/requirements.txt"
+
+if ! have systemctl; then
+  echo "==> [6/6] [SKIP] systemd not found, so there is no service."
+  echo ""
+  echo "[OK] The server is installed. Start it with:"
+  echo "     ${SERVER_DIR}/venv/bin/python ${SERVER_DIR}/app.py"
+  exit 0
+fi
 
 echo "==> [6/6] Installing systemd service (${SERVICE_NAME})..."
 sudo tee "/etc/systemd/system/${SERVICE_NAME}" > /dev/null << EOF

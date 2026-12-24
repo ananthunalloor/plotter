@@ -23,9 +23,10 @@ extruh-a3-plotter/
 │   ├── extruh_pen_stepper.gcode    # Extra settings for a pen lift on a stepper motor (Z axis)
 │   └── flash_pico2.sh              # Auto-detects RP2350 BOOTSEL drive & flashes .uf2
 ├── pi-server/
-│   ├── app.py                      # Entry point: starts the Flask server on port 5000
+│   ├── app.py                      # Entry point: starts the server (options: --serial-port, --web-port, --list-ports)
 │   ├── extruh_pi/                  # Server code and web page
 │   │   ├── config.py               # Ports, pen commands, bed size
+│   │   ├── ports.py                # Finds the driver board on Linux, macOS and Windows
 │   │   ├── grbl.py                 # Serial link to grblHAL (128-byte buffer streaming)
 │   │   ├── macros.py               # Pen change, pen clean and trace-bounds commands
 │   │   ├── pen.py                  # Pen lift mode: M3 S... as a servo, or as Z moves for a stepper
@@ -101,11 +102,31 @@ extruh-a3-plotter/
 ## Pi Server Web Page
 Open `http://extruh.local:5000` in a browser. The page uses the "Midnight Slate" colours of the desktop app. It has a toolpath view, a file list, job and pen buttons, a jog pad and a console. It also works on a phone. The **ABORT** button is always in view.
 
-Run it on a computer without the Pico (the page shows "Pico not connected"):
+### Run it on any device
+
+The server runs on the Pi (the machine) and on any Linux, macOS or Windows computer. It finds the driver board on USB by itself (Pico, or Arduino Nano with a CH340 or FTDI chip). Without a board, the page shows "Disconnected" and the log says what to check.
+
 ```bash
 cd pi-server
-uv run app.py
+uv run app.py                         # or: python app.py (after: pip install -r requirements.txt)
 ```
+
+The terminal shows the page address, for example `http://192.168.1.20:5000`, and the same log as the page. Stop it with Ctrl+C.
+
+| Option | What it does |
+| :--- | :--- |
+| `--list-ports` | Shows the serial ports and the one the server would use. Then it stops. |
+| `--serial-port PORT` | Uses this port: `/dev/ttyACM0` (Linux), `/dev/cu.usbmodem1101` (Mac), `COM3` (Windows). |
+| `--web-port N` | Page port (default 5000). A Mac uses port 5000 for AirPlay: use `--web-port 5001`. |
+| `--host 127.0.0.1` | Only this device can open the page (default: all devices in the network). |
+| `--pen-lift stepper` | The pen goes up and down with a stepper motor (default: servo). |
+| `--dev` | The Flask test server with error pages, for work on the code. |
+
+Each option has an environment variable too: `EXTRUH_PORT`, `EXTRUH_WEB_PORT`, `EXTRUH_HOST`, `EXTRUH_PEN_LIFT`.
+
+If the port does not open: on Linux add your user to the `dialout` group (`sudo usermod -aG dialout $USER`, then log in again). On Windows close every program that has the port open (serial monitor, Arduino IDE, the motion tester). Only one program can use the board at a time.
+
+On the Pi, `scripts/setup_pi.sh` installs the server as a service that starts at power-up. The script also works on other Debian or Ubuntu devices: it skips the steps that only Raspberry Pi OS has.
 
 The page is styled with Tailwind. The built file `pi-server/extruh_pi/static/css/app.css` is in the repo, so the Pi needs no Node. After you change a template, a script or `assets/tailwind.css`, build the CSS again:
 ```bash
