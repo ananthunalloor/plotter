@@ -10,6 +10,15 @@
  *  - No G2/G3 arcs.
  *  - Pen lift: an SG90 servo (M3 / M5) or, with PEN_LIFT_STEPPER 1, a stepper motor
  *    on the Z socket of the shield. The stepper takes M3 / M5 and also Z moves.
+ *
+ * Release the motors ($SLP), like grbl 1.1:
+ *  - $SLP sets the enable pin high. The motors have no current, and you can move the
+ *    carriage by hand. The pen stepper (Z) is released too: it shares the enable pin.
+ *    The status shows "Sleep". G-code and jogs give error:9.
+ *  - Ctrl-X (soft reset) wakes the board. The status shows "Alarm" then: the position
+ *    is not safe after a hand move.
+ *  - In Alarm, $X unlocks the board and keeps the position (you did not move the head).
+ *    $H does not move the head. It takes the head as X0 Y0 (move it to the corner first).
  */
 
 #include <Servo.h>
@@ -98,6 +107,8 @@ bool  isPaused = false;
 bool  abortRequested = false;
 bool  jogging = false;
 bool  jogCancel = false;
+bool  sleeping = false;           // $SLP: the motors are released
+bool  alarmLock = false;          // After a wake-up: G-code is locked until $X or $H
 const char* machineState = "Idle";
 
 // Serial input queue (holds G-code that arrives while the machine moves)
@@ -225,7 +236,12 @@ void softReset() {
   motionMode = 0;
   unitScale = 1.0f;
   feedRate = DEFAULT_FEED_MM;
-  machineState = "Idle";
+  if (sleeping) {                       // A soft reset wakes the board
+    sleeping = false;
+    alarmLock = true;                   // The head may have moved: lock G-code
+    digitalWrite(PIN_ENABLE, LOW);
+  }
+  machineState = alarmLock ? "Alarm" : "Idle";
 
   Serial.println("\r\nGrbl 1.1h ['$' for help]");
 }
@@ -484,17 +500,41 @@ uint8_t runGcode(const char* p, bool isJog) {
 void processLine(const char* line) {
   abortRequested = false;
   uint8_t err = 0;
+  bool isSystem = line[0] == '$';
+  bool isJog = strncmp(line, "$J=", 3) == 0;
+  bool isHome = strcmp(line, "$H") == 0;
 
-  if (line[0] == '$') {
-    if (strncmp(line, "$J=", 3) == 0) {
+  if (strcmp(line, "$SLP") == 0) {
+    if (sleeping) {
+      err = 9;
+    } else {
+      digitalWrite(PIN_ENABLE, HIGH);   // Active LOW: HIGH = no current
+      sleeping = true;
+      machineState = "Sleep";
+    }
+  } else if (sleeping && (!isSystem || isJog || isHome || strcmp(line, "$X") == 0)) {
+    err = 9;                            // The board sleeps. Only Ctrl-X wakes it
+  } else if (alarmLock && (!isSystem || isJog)) {
+    err = 9;                            // Alarm: G-code is locked until $X or $H
+  } else if (isSystem) {
+    if (isJog) {
       err = runGcode(line + 3, true);
-    } else if (strcmp(line, "$H") == 0) {
+    } else if (strcmp(line, "$X") == 0) {
+      alarmLock = false;                // Unlock. The position stays
+      machineState = "Idle";
+    } else if (isHome && alarmLock) {
+      // The head is in the corner (the user put it there). Take it as X0 Y0. No move.
+      curX = curY = 0.0f;
+      stepA = stepB = 0;
+      alarmLock = false;
+      machineState = "Idle";
+    } else if (isHome) {
       // No limit switches in test mode: lift pen and return to machine (0, 0)
       waitWhilePaused();
       setPenByS(SERVO_UP_S);
       if (!abortRequested) moveTo(0.0f, 0.0f, DEFAULT_FEED_MM);
     }
-    // Other $ commands ($X, $$, $1=255 ...) are only acknowledged
+    // Other $ commands ($$, $1=255 ...) are only acknowledged
   } else {
     err = runGcode(line, false);
   }
