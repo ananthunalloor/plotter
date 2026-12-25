@@ -9,6 +9,8 @@ from .config import (
     DRAW_SPEED_MIN,
     FEED_LIMIT_MAX,
     FEED_LIMIT_MIN,
+    IDLE_RELEASE_MAX,
+    IDLE_RELEASE_MIN,
 )
 
 COORD_RE = re.compile(r"([XY])([-+]?\d*\.?\d+)")
@@ -52,6 +54,21 @@ def read_speed_options(data: dict) -> tuple[int, int]:
     if limit != 0 and not FEED_LIMIT_MIN <= limit <= FEED_LIMIT_MAX:
         raise ValueError(limit_text)
     return speed, limit
+
+
+def read_idle_release(data: dict) -> int:
+    """The idle time (seconds) before the motors release, from a request.
+
+    0 means never. Raise ValueError with a message for the user if the value is not good.
+    """
+    message = (
+        "The time must be 0 (never) or a whole number of seconds from "
+        f"{IDLE_RELEASE_MIN} to {IDLE_RELEASE_MAX}."
+    )
+    seconds = _whole_number(data.get("seconds"), message)
+    if seconds != 0 and not IDLE_RELEASE_MIN <= seconds <= IDLE_RELEASE_MAX:
+        raise ValueError(message)
+    return seconds
 
 
 def scale_feeds(lines: list[str], percent: int = 100, limit: int = 0) -> list[str]:

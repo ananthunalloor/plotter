@@ -13,6 +13,15 @@
       {{ ui.btn("Unlock ($X)", data_cmd="$X") }}
       {{ ui.btn("Set Origin", data_cmd="G92 X0 Y0", extra="col-span-2") }}
     </div>
+
+    {#- Release the motors: the carriage is free then. The banner at the top tells what to do next (js/status.js). -#}
+    {{ ui.section("Motors", "mt-3") }}
+    {{ ui.btn("Release motors", "warn", data_post="/release", extra="w-full", title="Lift the pen and release the motors. Then you can move the carriage by hand.") }}
+    <label class="mt-2 flex flex-col gap-1 text-xs text-dim">
+      Release after idle time (min, 0 = never)
+      <input type="number" id="idle-release" value="0" min="0" max="1440" step="any" inputmode="decimal"
+        class="w-full min-w-0 rounded bg-frame px-2.5 py-1.5 text-sm text-ink focus:outline-2 focus:outline-accent">
+    </label>
   </div>
 
   <div role="tabpanel" data-tab-panel="pen" hidden>

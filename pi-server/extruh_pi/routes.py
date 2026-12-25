@@ -3,7 +3,7 @@
 from flask import Blueprint, current_app, jsonify, render_template, request
 
 from .config import BED_HEIGHT, BED_TOLERANCE, BED_WIDTH, PEN_DOWN_CMD, PEN_UP_CMD
-from .gcode import analyze_gcode, check_bed, read_speed_options
+from .gcode import analyze_gcode, check_bed, read_idle_release, read_speed_options
 from .jobs import UploadError
 
 bp = Blueprint("main", __name__)
@@ -49,6 +49,9 @@ def status():
             "eta_s": grbl.eta_seconds(),
             "speed": grbl.draw_speed,
             "limit": grbl.max_feed,
+            "motors": "off" if grbl.sleeping else "on",
+            "position_lost": grbl.position_lost,
+            "idle_release_s": grbl.idle_release_s,
             "logs": list(grbl.logs),
         }
     )
@@ -104,6 +107,18 @@ def upload():
 # --- Job --------------------------------------------------------------------
 
 
+def _position_error():
+    """A 409 answer if the motors were released and the position is not known again."""
+    if not _grbl().position_lost:
+        return None
+    return jsonify(
+        {
+            "error": "The motors were released, so the position is lost. "
+            "Click Home ($H), or Unlock ($X) and Set Origin. Then try again."
+        }
+    ), 409
+
+
 def _bed_error(path) -> str | None:
     """A message if the file leaves the bed. Soft limits are off, so the server checks it."""
     message = check_bed(path, BED_WIDTH, BED_HEIGHT, BED_TOLERANCE)
@@ -117,6 +132,8 @@ def start():
     path = _store().selected_path()
     if not path:
         return jsonify({"error": "Upload or select a file first"}), 400
+    if refused := _position_error():
+        return refused
     body = _json_body()
     # A client can send {"speed": 80, "limit": 3000}: the draw speed in percent of the
     # speed in the file, and the highest feed in mm/min (0 = no limit).
@@ -136,6 +153,8 @@ def trace():
     path = _store().selected_path()
     if not path:
         return jsonify({"error": "Upload or select a file first"}), 400
+    if refused := _position_error():
+        return refused
     message = _bed_error(path)
     if message:
         return jsonify({"error": message}), 400
@@ -164,6 +183,29 @@ def abort():
     return jsonify({"ok": True})
 
 
+# --- Motors -----------------------------------------------------------------
+
+
+@bp.route("/release", methods=["POST"])
+def release():
+    """Lift the pen and release the motors, so a person can move the carriage by hand."""
+    done, message = _grbl().release_motors()
+    if not done:
+        return jsonify({"error": message}), 409
+    return jsonify({"ok": True, "message": message})
+
+
+@bp.route("/release/auto", methods=["POST"])
+def release_auto():
+    """Set the idle time before the motors release. {"seconds": 300}. 0 = never."""
+    try:
+        seconds = read_idle_release(_json_body())
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    _grbl().set_idle_release(seconds)
+    return jsonify({"ok": True, "seconds": seconds})
+
+
 # --- Pen and console --------------------------------------------------------
 
 
@@ -181,12 +223,16 @@ def pen_down():
 
 @bp.route("/pen/change", methods=["POST"])
 def pen_change():
+    if refused := _position_error():
+        return refused
     data = _json_body()
     return jsonify({"ok": _grbl().pen_change(data.get("x"), data.get("y"))})
 
 
 @bp.route("/pen/clean", methods=["POST"])
 def pen_clean():
+    if refused := _position_error():
+        return refused
     data = _json_body()
     return jsonify(
         {"ok": _grbl().pen_clean(data.get("x"), data.get("y"), data.get("size", 12.0))}

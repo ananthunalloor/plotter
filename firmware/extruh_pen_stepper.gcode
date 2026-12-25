@@ -13,4 +13,6 @@ $338=7          ; Enable TMC2209 UART on X+Y+Z
 $142=400        ; Z RMS current (mA). Use the rating of the pen motor.
 $152=16         ; Z microstepping
 $212=50         ; Z hold current (%). The pen motor holds the pen down.
+                ; All drivers share one enable pin (GP14). A motor release ($SLP) frees the
+                ; pen motor too: the pen can fall. The Pi server lifts the pen first.
 ; $3=4          ; Direction invert mask. Use $3=4 if the pen goes down when it must go up.

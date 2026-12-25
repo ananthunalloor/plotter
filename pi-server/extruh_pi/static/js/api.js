@@ -37,7 +37,7 @@
   // These routes send data to the board (Pico or Arduino Nano).
   const NEEDS_PICO = new Set([
     "/cmd", "/start", "/trace", "/pause", "/resume",
-    "/pen/up", "/pen/down", "/pen/change", "/pen/clean",
+    "/pen/up", "/pen/down", "/pen/change", "/pen/clean", "/release",
   ]);
 
   // The server answers 200 with "false" when it refuses. Show the reason.

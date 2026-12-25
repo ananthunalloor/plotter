@@ -44,6 +44,26 @@ DRAW_SPEED_MAX = 200
 FEED_LIMIT_MIN = 100  # A limit below this is a typing mistake. Use 0 for "no limit".
 FEED_LIMIT_MAX = 20000
 
+# Release the motors: the drivers stop the current in the motors, so a person can move
+# the carriage by hand. The machine then does not know where the carriage is.
+#   IDLE_RELEASE_S : release the motors after this many seconds without a command or a
+#                    move. 0 = never (the default). The page can change it. Set it at the
+#                    start with --idle-release or the environment variable EXTRUH_IDLE_RELEASE.
+# The Pico and the Nano use $SLP for this. Only a soft reset (Ctrl-X) wakes them again.
+IDLE_RELEASE_MIN = 30  # A time below this is a typing mistake. Use 0 for "never".
+IDLE_RELEASE_MAX = 86400  # One day
+RELEASE_TIMEOUT = 3.0  # Seconds that the board has to go to sleep
+WAKE_TIMEOUT = 3.0  # Seconds that the board has to wake up
+try:
+    IDLE_RELEASE_S = int(os.environ.get("EXTRUH_IDLE_RELEASE", "").strip() or "0")
+except ValueError:
+    IDLE_RELEASE_S = -1
+if IDLE_RELEASE_S != 0 and not IDLE_RELEASE_MIN <= IDLE_RELEASE_S <= IDLE_RELEASE_MAX:
+    raise SystemExit(
+        "EXTRUH_IDLE_RELEASE must be 0 (never) or a number of seconds from "
+        f"{IDLE_RELEASE_MIN} to {IDLE_RELEASE_MAX}."
+    )
+
 # Pen commands. The G-code files and the buttons use these two lines.
 PEN_UP_CMD = "M3 S120"
 PEN_DOWN_CMD = "M3 S40"

@@ -9,6 +9,7 @@ Start it with:        uv run app.py        (or: python app.py)
 See the serial ports: uv run app.py --list-ports
 Use one port:         uv run app.py --serial-port COM3
 Other web port:       uv run app.py --web-port 5001
+Release the motors    uv run app.py --idle-release 600   (after 10 min idle. Default: never)
 For work on a laptop: uv run app.py --dev   (the Flask test server, with error pages)
 
 The server uses waitress. Run it as ONE process: the state is in memory.
@@ -29,6 +30,7 @@ EPILOG = """\
 Each option has an environment variable too:
   --serial-port EXTRUH_PORT      --web-port EXTRUH_WEB_PORT
   --host        EXTRUH_HOST      --pen-lift EXTRUH_PEN_LIFT
+  --idle-release EXTRUH_IDLE_RELEASE
 """
 
 
@@ -65,6 +67,14 @@ def parse_args(argv):
         help="how the pen goes up and down (default: servo)",
     )
     parser.add_argument(
+        "--idle-release",
+        type=int,
+        metavar="SECONDS",
+        help="release the motors after this many seconds without a command or a move, "
+        "so you can move the carriage by hand (default: 0 = never). "
+        "The machine must home again then",
+    )
+    parser.add_argument(
         "--dev",
         action="store_true",
         help="use the Flask test server (error pages, for work on the code)",
@@ -72,6 +82,11 @@ def parse_args(argv):
     args = parser.parse_args(argv)
     if args.web_port is not None and not 1 <= args.web_port <= 65535:
         parser.error("--web-port must be a number from 1 to 65535.")
+    # The same limits as extruh_pi/config.py
+    if args.idle_release is not None and not (
+        args.idle_release == 0 or 30 <= args.idle_release <= 86400
+    ):
+        parser.error("--idle-release must be 0 (never) or from 30 to 86400 seconds.")
     return args
 
 
@@ -85,6 +100,8 @@ def apply_settings(args):
         os.environ["EXTRUH_HOST"] = args.host
     if args.pen_lift:
         os.environ["EXTRUH_PEN_LIFT"] = args.pen_lift
+    if args.idle_release is not None:
+        os.environ["EXTRUH_IDLE_RELEASE"] = str(args.idle_release)
 
 
 def lan_address():

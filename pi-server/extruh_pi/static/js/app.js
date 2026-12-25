@@ -55,6 +55,8 @@
       } catch (err) {
         PI.toast(err.message, "error");
       }
+    } else if (d.post === "/release") {
+      PI.action(d.post).then((data) => data && PI.toast(data.message, "ok"));
     } else if (d.post) {
       PI.action(d.post);
     } else if (d.cmd) {
@@ -70,6 +72,23 @@
   });
 
   document.getElementById("upload-btn").addEventListener("click", () => PI.files.upload());
+
+  // The idle time before the motors release. The page shows minutes, the server takes seconds.
+  document.getElementById("idle-release").addEventListener("change", async (event) => {
+    const text = event.target.value.trim();
+    const minutes = text === "" ? NaN : Number(text);
+    if (!Number.isFinite(minutes) || minutes < 0) {
+      PI.toast("Enter the idle time in minutes. 0 = never.", "error");
+      return;
+    }
+    const data = await PI.action("/release/auto", { seconds: Math.round(minutes * 60) });
+    if (data) {
+      PI.toast(
+        data.seconds ? `The motors release after ${minutes} min without a command.` : "Auto release is off.",
+        "ok"
+      );
+    }
+  });
 
   document.getElementById("cmd-form").addEventListener("submit", (event) => {
     event.preventDefault();

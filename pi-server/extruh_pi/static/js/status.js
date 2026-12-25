@@ -9,6 +9,7 @@
     ["Run", "text-accent-hover", "bg-accent-hover"],
     ["Jog", "text-accent-hover", "bg-accent-hover"],
     ["Hold", "text-orange", "bg-orange"],
+    ["Sleep", "text-orange", "bg-orange"],
     ["Door", "text-orange", "bg-orange"],
     ["Alarm", "text-danger", "bg-danger"],
     ["Disconnected", "text-danger", "bg-danger"],
@@ -66,12 +67,38 @@
     return `${end.toLocaleDateString([], { weekday: "short" })} ${clock}`;
   }
 
+  // Red: an alarm. Orange: a notice (the motors are released, the position is lost).
+  const BANNER = "flex shrink-0 flex-wrap items-center gap-2 border-b bg-child px-3 py-1.5 text-sm";
+
   function showBanner(d) {
-    const alarm = d.connected && d.state.startsWith("Alarm");
-    $("banner").hidden = !alarm;
-    if (alarm) {
-      $("banner-text").textContent = d.alarm || "The machine is in Alarm. Click Home ($H), or Unlock ($X) if you must move it.";
+    const inAlarm = d.connected && d.state.startsWith("Alarm");
+    const hint = motorHint(d);
+    $("banner").hidden = !(inAlarm || hint);
+    if (!(inAlarm || hint)) return;
+    // An alarm with a reason (ALARM:n) wins over the hint.
+    const alarm = inAlarm && (d.alarm || !hint);
+    $("banner-text").textContent = alarm
+      ? d.alarm || "The machine is in Alarm. Click Home ($H), or Unlock ($X) if you must move it."
+      : hint;
+    $("banner").className = `${BANNER} ${alarm ? "border-danger text-danger" : "border-orange text-orange"}`;
+  }
+
+  // The text of the banner when the motors are released or the position is lost.
+  // It tells the person what to do next.
+  function motorHint(d) {
+    if (!d.connected) return "";
+    // A Nano has no home switches. Its Home ($H) after a release takes the corner as X0 Y0.
+    const nano = /^grbl \d/i.test(d.board || "");
+    if (d.motors === "off") {
+      return "The motors are released. You can move the carriage by hand. " +
+        (nano
+          ? "Put the head in the X0 Y0 corner, then click Home ($H). Or click Unlock ($X) if you did not move it."
+          : "Before the next job, click Home ($H). Or click Unlock ($X), put the head at your zero point and click Set Origin.");
     }
+    if (d.position_lost) {
+      return "The position is lost. Click Home ($H), or Unlock ($X) and Set Origin, before the next job.";
+    }
+    return "";
   }
 
   function show(d) {
@@ -82,6 +109,11 @@
     $("sb-port").textContent = d.port ? d.port + (d.board ? " (" + d.board + ")" : "") : "none";
     $("sb-state").textContent = d.state;
     $("sb-state").className = textTone;
+    const released = d.connected && d.motors === "off";
+    $("sb-motors").textContent = d.connected ? (released ? "released" : "locked") : "-";
+    $("sb-motors").className = released ? "text-orange" : "text-ink";
+    const idle = $("idle-release");
+    if (document.activeElement !== idle) idle.value = String(d.idle_release_s / 60);
     $("sb-pos").textContent = `X${d.wpos[0].toFixed(3)} Y${d.wpos[1].toFixed(3)}`;
     $("sb-file").textContent = d.streaming && d.file ? d.file : d.selected || "none";
     $("sb-lines").textContent = `${d.sent}/${d.total}`;

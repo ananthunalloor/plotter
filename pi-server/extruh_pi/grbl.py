@@ -13,12 +13,15 @@ from .config import (
     BAUD_RATE,
     CONNECT_DELAY,
     CONNECT_TIMEOUT,
+    IDLE_RELEASE_S,
     PARTIAL_LINE_TIMEOUT,
     PEN_LIFT,
     PEN_UP_CMD,
     PORT_OVERRIDE,
+    RELEASE_TIMEOUT,
     RX_BUFFER_SIZE,
     UART_FALLBACK,
+    WAKE_TIMEOUT,
 )
 from .gcode import analyze_gcode, clean_line, scale_feeds
 from .macros import pen_change_commands, pen_clean_commands, trace_commands
@@ -65,6 +68,19 @@ class GrblController:
         self.last_alarm = ""  # plain text of the last ALARM:n
         self.last_alarm_time = 0.0
 
+        # Motor release. After a release the carriage can move, so the position is lost.
+        self.idle_release_s = IDLE_RELEASE_S  # Release after this idle time. 0 = never
+        self.position_lost = (
+            False  # True: Home ($H) or Set Origin must come before a job
+        )
+        self.keep_locked = False  # True after a pen change: the motors stay locked
+        self.last_activity = time.monotonic()  # Last command or move
+        self._reset_at = 0.0  # time.monotonic() of the last soft reset
+        self._release_lock = threading.Lock()
+        self._wake_lock = threading.Lock()
+        self._home_since = 0.0  # time.monotonic() of $H. 0 = no homing to watch
+        self._home_seen = False  # The board has shown the Home state
+
         self.in_flight_lengths = collections.deque()
         self.in_flight_bytes = 0
         self.logs = collections.deque(maxlen=150)
@@ -75,6 +91,11 @@ class GrblController:
             self.log("Pen lift: stepper motor on Z (M3 S... becomes G0 Z...)")
         threading.Thread(target=self._connection_loop, daemon=True).start()
         threading.Thread(target=self._poll_loop, daemon=True).start()
+
+    @property
+    def sleeping(self) -> bool:
+        """True while the motors are released (the board is in the Sleep state)."""
+        return self.state.startswith("Sleep")
 
     def log(self, msg: str):
         line = f"[{time.strftime('%H:%M:%S')}] {msg}"
@@ -164,9 +185,16 @@ class GrblController:
                             self.in_flight_bytes = 0
                             self.buf_cond.notify_all()
                         self._connect_error = ""
+                        self.last_activity = time.monotonic()
+                        self.position_lost = self.sleeping
                         self.log(
                             f"Connected to {port}" + (f" ({banner})" if banner else "")
                         )
+                        if self.sleeping:
+                            self.log(
+                                "[INFO] The motors are released (the board sleeps). "
+                                "Home ($H) wakes the board."
+                            )
                         if banner.lower().startswith("grbl "):  # Not "GrblHAL"
                             self.log(
                                 "[INFO] The board restarted when the port opened "
@@ -248,6 +276,7 @@ class GrblController:
                             self.in_flight_bytes -= self.in_flight_lengths.popleft()
                         self.buf_cond.notify_all()
                     if line.startswith("error:"):
+                        self._home_since = 0.0  # A refused $H does not set the position
                         self.log(f"GRBL {line}")
                 else:
                     self.log(f"RX: {line}")
@@ -273,9 +302,31 @@ class GrblController:
             return None
         return int(active / self.sent_lines * (self.total_lines - self.sent_lines))
 
+    def _watch_home(self):
+        """After $H: when the board is Idle again, the position is known."""
+        if not self._home_since:
+            return
+        waited = time.monotonic() - self._home_since
+        if self.state.startswith("Home"):
+            self._home_seen = True
+        elif self.state.startswith("Idle") and (self._home_seen or waited > 0.5):
+            self._home_since, self._home_seen = 0.0, False
+            if self.position_lost:
+                self.position_lost = False
+                self.log("Homing done. The position is known again.")
+        elif self.state.startswith("Alarm") and self._home_seen:
+            self._home_since, self._home_seen = 0.0, False  # Homing failed
+        if self._home_since and waited > 120.0:
+            self._home_since, self._home_seen = 0.0, False
+
     def _parse_status(self, line: str):
         parts = line[1:-1].split("|")
         self.state = parts[0]
+        if self.sleeping:
+            self.position_lost = True  # Also when a person sends $SLP by hand
+        elif not self.state.startswith(("Idle", "Alarm")):
+            self.last_activity = time.monotonic()  # The machine moves
+        self._watch_home()
         # A status that was sent just before the alarm can arrive after it. Wait 1 s.
         if (
             not self.state.startswith("Alarm")
@@ -300,11 +351,18 @@ class GrblController:
                         self.ser.write(b"?")
                 except Exception:
                     pass
+                if self._idle_release_due():
+                    self.last_activity = (
+                        time.monotonic()
+                    )  # Try again after the same time
+                    threading.Thread(target=self._auto_release, daemon=True).start()
             time.sleep(0.25)
 
     # --- Write --------------------------------------------------------------
 
     def send_realtime(self, byte_cmd: bytes):
+        if byte_cmd == b"\x18":
+            self._reset_at = time.monotonic()
         if self.connected and self.ser:
             try:
                 with self.write_lock:
@@ -323,6 +381,10 @@ class GrblController:
         If stoppable is True, an abort ends the wait.
         With a stepper pen lift, "M3 S..." and "M5" go out as Z moves (see pen.py).
         """
+        if self.sleeping and not self.wake():
+            return False
+        self.keep_locked = False
+        self.last_activity = time.monotonic()
         payload = (to_machine(line).strip() + "\n").encode("ascii", errors="ignore")
         size = len(payload)
         deadline = None if wait is None else time.monotonic() + wait
@@ -357,7 +419,23 @@ class GrblController:
             self.log(f"TX failed (buffer full or link lost): {gcode.strip()}")
             return False
         self.log(f"TX: {to_machine(gcode).strip()}")
+        self._note_command(gcode)
         return True
+
+    def _note_command(self, gcode: str):
+        """Watch two commands that make the position known again after a release."""
+        word = gcode.replace(" ", "").upper()
+        if word == "$H":
+            self._home_since, self._home_seen = time.monotonic(), False
+        elif (
+            word.startswith(("G92", "G10L20"))
+            and not word.startswith("G92.")
+            and ("X" in word or "Y" in word)
+            and self.state.startswith("Idle")
+            and self.position_lost
+        ):
+            self.position_lost = False
+            self.log("Origin set. The position is known again.")
 
     def _send_all(self, cmds: list[str]) -> bool:
         for c in cmds:
@@ -377,6 +455,114 @@ class GrblController:
         self.send_immediate("$X")
         self.send_immediate(PEN_UP_CMD)  # Active PWM pen lift
         self.log("EMERGENCY ABORT executed (Ctrl-X + Pen Up)")
+
+    # --- Release the motors -------------------------------------------------
+
+    def wake(self) -> bool:
+        """Wake the board from sleep. Only a soft reset (Ctrl-X) does it.
+
+        After the reset the machine is in Alarm or Idle, and the position is lost.
+        Return False if the board does not wake up.
+        """
+        with self._wake_lock:
+            if not self.sleeping:
+                return True
+            if time.monotonic() - self._reset_at > 1.0:  # No reset went out just now
+                self.log("Waking the board from sleep (soft reset).")
+                self.send_realtime(b"\x18")
+            end = time.monotonic() + WAKE_TIMEOUT
+            while self.sleeping and self.connected and time.monotonic() < end:
+                time.sleep(0.05)
+            with self.buf_cond:
+                self.in_flight_lengths.clear()
+                self.in_flight_bytes = 0
+                self.buf_cond.notify_all()
+            if self.sleeping:
+                self.log("[WARN] The board did not wake up. Press its reset button.")
+                return False
+            self.position_lost = True
+            return True
+
+    def release_motors(self, auto: bool = False) -> tuple[bool, str]:
+        """Lift the pen and release the motors ($SLP). Return (done, message).
+
+        The board does not hold the carriage then. The machine loses the position.
+        """
+        if not self.connected:
+            return False, "The board is not connected."
+        if self.streaming:
+            return False, "A job runs. Abort it, or wait until it ends."
+        if not self._release_lock.acquire(blocking=False):
+            return False, "The motors are being released now."
+        try:
+            if self.sleeping:
+                return True, "The motors are already released."
+            if not self.state.startswith(("Idle", "Alarm")):
+                state = self.state.split(":")[0]
+                return (
+                    False,
+                    f"The machine is in the {state} state. Wait until it stops.",
+                )
+            self.log(
+                "Releasing the motors"
+                + (" (idle timer)" if auto else "")
+                + ": pen up, $SLP"
+            )
+            if not self.state.startswith("Alarm"):  # An alarm locks out G-code
+                if not self.send_immediate(PEN_UP_CMD):
+                    return False, "Could not lift the pen. The motors are not released."
+                self._wait_until_idle(10.0)
+            if not self.send_immediate("$SLP"):
+                return False, "Could not send $SLP. The motors are not released."
+            end = time.monotonic() + RELEASE_TIMEOUT
+            while not self.sleeping and self.connected and time.monotonic() < end:
+                time.sleep(0.05)
+            if not self.sleeping:
+                self.log(
+                    "[WARN] The board did not go to sleep. Does the firmware know $SLP?"
+                )
+                return (
+                    False,
+                    "The board did not go to sleep. The motors are still locked.",
+                )
+            self.position_lost = True
+            self.last_activity = time.monotonic()
+            self.log(
+                "Motors released. Move the carriage by hand if you want. "
+                "Then click Home ($H), or Unlock ($X) and Set Origin."
+            )
+            return True, (
+                "Motors released. Move the carriage by hand if you want. "
+                "Before the next job, click Home ($H), or Unlock ($X) and Set Origin."
+            )
+        finally:
+            self._release_lock.release()
+
+    def set_idle_release(self, seconds: int):
+        """Release the motors after this many idle seconds. 0 = never."""
+        self.idle_release_s = seconds
+        self.last_activity = time.monotonic()
+        self.log(
+            f"Auto release: after {seconds} s idle."
+            if seconds
+            else "Auto release: off."
+        )
+
+    def _idle_release_due(self) -> bool:
+        return (
+            self.idle_release_s > 0
+            and self.connected
+            and not self.streaming
+            and not self.keep_locked
+            and self.state.startswith("Idle")
+            and not self._release_lock.locked()
+            and time.monotonic() - self.last_activity >= self.idle_release_s
+        )
+
+    def _auto_release(self):
+        done, message = self.release_motors(auto=True)
+        if not done:
+            self.log(f"[WARN] Auto release: {message}")
 
     # --- Pen and bounds actions ---------------------------------------------
 
@@ -399,7 +585,9 @@ class GrblController:
             return False
         px, py, cmds = pen_change_commands(x, y)
         self.log(f"Pen Change: parking at X{px:.1f} Y{py:.1f} (steppers locked)")
-        return self._send_all(cmds)
+        done = self._send_all(cmds)
+        self.keep_locked = True  # The idle timer waits for the next command
+        return done
 
     def pen_clean(
         self, x: float | None = None, y: float | None = None, size: float = 12.0
