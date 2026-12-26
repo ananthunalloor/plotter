@@ -64,7 +64,7 @@ def parse_args(argv):
     parser.add_argument(
         "--pen-lift",
         choices=("servo", "stepper"),
-        help="how the pen goes up and down (default: servo)",
+        help="pen lift: servo (default) or stepper (Z axis, also a 28BYJ-48 on a Nano)",
     )
     parser.add_argument(
         "--idle-release",

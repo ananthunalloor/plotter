@@ -15,18 +15,25 @@ from .constants import (
 
 MIN_FACTOR = 0.5  # A correction below 0.5 or above 2 means a wrong measurement
 MAX_FACTOR = 2.0
+# The pen lift has a wider range. The first value of a new mechanism can be far off
+# (28BYJ-48: ULN_MM_PER_TURN is a guess until you measure it).
+MIN_FACTOR_Z = 0.1
+MAX_FACTOR_Z = 20.0
 SAME_PERCENT = 1.0  # X and Y may differ by this much before the wizard warns you
 ROOM_TOLERANCE = 0.5  # mm
 SETTING_KEYS = {"X": 100, "Y": 101, "Z": 102}  # grblHAL: steps per mm
 BED_LIMIT = {"X": BED_WIDTH, "Y": BED_HEIGHT}
 
 
-def correction(commanded: float, measured: float) -> float:
+def correction(commanded: float, measured: float, axis: str = "X") -> float:
     """Factor for the steps per mm. The pen moved less than commanded: factor above 1."""
     if commanded <= 0 or measured <= 0:
         raise ValueError("The distance must be more than 0 mm.")
     factor = commanded / measured
-    if not MIN_FACTOR <= factor <= MAX_FACTOR:
+    low, high = (
+        (MIN_FACTOR_Z, MAX_FACTOR_Z) if axis == "Z" else (MIN_FACTOR, MAX_FACTOR)
+    )
+    if not low <= factor <= high:
         raise ValueError(
             f"{measured:g} mm is too far from {commanded:g} mm. Measure again."
         )
@@ -99,7 +106,11 @@ def build_plan(
         )
     factors = {"X": mean, "Y": mean}
     if "Z" in measured and "Z" in commanded:
-        factors["Z"] = correction(commanded["Z"], measured["Z"])
+        factors["Z"] = correction(commanded["Z"], measured["Z"], "Z")
+        if not MIN_FACTOR <= factors["Z"] <= MAX_FACTOR:
+            plan.notes.append(
+                "The pen lift changes a lot. Apply it, then measure again to check."
+            )
 
     for axis, factor in factors.items():
         old = settings.get(SETTING_KEYS[axis])
@@ -116,7 +127,8 @@ def build_plan(
         plan.notes.append(f"Nano: multiply STEPS_PER_MM by {mean:.4f} (X and Y).")
         if "Z" in factors:
             plan.notes.append(
-                f"Nano: divide PEN_MM_PER_TURN by {factors['Z']:.4f} (pen lift)."
+                f"Nano: divide PEN_MM_PER_TURN by {factors['Z']:.4f} (pen lift). "
+                "With a 28BYJ-48, divide ULN_MM_PER_TURN."
             )
     return plan
 

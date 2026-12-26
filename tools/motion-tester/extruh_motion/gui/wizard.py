@@ -72,7 +72,7 @@ def _measure_error(axis: str) -> str | None:
     if axis not in wizard.commanded:
         return "Click Move first."
     try:
-        correction(wizard.commanded[axis], wizard.measured.get(axis, 0.0))
+        correction(wizard.commanded[axis], wizard.measured.get(axis, 0.0), axis)
     except ValueError as err:
         return str(err)
     return None

@@ -9,7 +9,8 @@
 #   --hostname NAME   name of the Pi on the network (default: extruh)
 #                     The page is then at http://NAME.local:5000
 #   --keep-hostname   do not change the name of the Pi
-#   --pen-lift MODE   servo (default) or stepper (pen lift motor on the Z axis)
+#   --pen-lift MODE   servo (default) or stepper (motor on the Z axis, or a
+#                     28BYJ-48 on an Arduino Nano)
 #   --port DEVICE     serial port of the board, for example /dev/ttyUSB0 (Arduino Nano
 #                     with a CH340 chip). Default: the server finds the port.
 set -euo pipefail

@@ -77,7 +77,7 @@ def draw_pen_lift_controls():
     imgui.text("Pen lift")
     imgui.same_line()
     imgui.set_next_item_width(-1)
-    kinds = ("Servo (M3 S...)", "Stepper (Z axis)")
+    kinds = ("Servo (M3 S...)", "Stepper (Z / 28BYJ-48)")
     if imgui.begin_combo("##penlift", kinds[ctrl.pen_stepper]):
         for idx, name in enumerate(kinds):
             if imgui.selectable(name, ctrl.pen_stepper == bool(idx))[0]:

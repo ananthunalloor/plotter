@@ -135,7 +135,7 @@ In the sketch, set `PEN_LIFT_STEPPER 1` and `PEN_STEPPER_ULN2003 1`. The Z socke
 - Set `ULN_MM_PER_TURN` to your pen mechanism. Send `G0 Z-3`, measure the travel. New value = old value x travel / 3.
 - Wrong direction: set `PEN_DIR_INVERT 1`.
 
-![Arduino Nano circuit: Pi Zero W, Nano on a CNC shield, three A4988 drivers, motors, pen servo and power](nano-cnc-shield-circuit.svg)
+![Arduino Nano circuit: Pi Zero W, Nano on a CNC shield, three A4988 drivers, motors, pen servo or ULN2003 board with 28BYJ-48, and power](nano-cnc-shield-circuit.svg)
 
 The same label means the same wire. All grounds are joined. Dashed parts are the pen-lift stepper option.
 
