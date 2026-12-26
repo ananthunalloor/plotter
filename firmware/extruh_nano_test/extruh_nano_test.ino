@@ -5,8 +5,10 @@
  * Assumptions:
  *  - Head is at the physical (0, 0) corner on power-up / board reset.
  *  - Soft safety limits clamp all motion to [0..MAX_X] and [0..MAX_Y] (machine coordinates).
- *  - Needs the AccelStepper library: Arduino IDE > Library Manager > "AccelStepper".
- *  - Every move speeds up and slows down (no look-ahead between lines).
+ *  - No library is necessary. Files of this sketch: motion.h (queue, look-ahead,
+ *    step timer) and pen_servo.h (servo pulses).
+ *  - The board answers "ok" when a move is in the queue, not when it ends (like grbl).
+ *    It does not stop between two lines. It slows down only for corners.
  *  - No G2/G3 arcs.
  *  - Pen lift: an SG90 servo (M3 / M5) or, with PEN_LIFT_STEPPER 1, a stepper motor
  *    on the Z socket of the shield. The stepper takes M3 / M5 and also Z moves.
@@ -20,9 +22,6 @@
  *  - In Alarm, $X unlocks the board and keeps the position (you did not move the head).
  *    $H does not move the head. It takes the head as X0 Y0 (move it to the corner first).
  */
-
-#include <Servo.h>
-#include <AccelStepper.h>
 
 // ===================== USER CONFIGURATION =====================
 #define COREXY_KINEMATICS 1     // 1 = H-Bot / CoreXY (ExtruH), 0 = Standard Cartesian X/Y
@@ -41,19 +40,21 @@
 #define DEFAULT_FEED_MM   2500.0f
 #define MAX_FEED_MM       4500.0f
 #define ACCELERATION      200.0f  // mm/s^2. Lower = softer start and stop
-#define MAX_STEP_RATE     4000.0f // Steps/s limit of AccelStepper on a 16 MHz Nano
+#define MAX_STEP_RATE     8000.0f // Steps/s limit of the step timer on a 16 MHz Nano
+// Corners: a larger value goes faster around a corner and shakes the frame more
+#define JUNCTION_DEVIATION_MM 0.05f
 #define PEN_SETTLE_MS     150    // Time for the servo to move
 
 // ---- Pen lift: SG90 servo (default) or a stepper motor on the Z socket ----
-#define PEN_LIFT_STEPPER  0     // 0 = SG90 servo on D11, 1 = stepper motor on the Z socket
+#define PEN_LIFT_STEPPER  1     // 0 = SG90 servo on D11, 1 = stepper motor on the Z socket
 // Stepper pen lift. Z = 0 is "pen up". Down is a negative Z (0 to -PEN_MAX_MM).
 // The pen MUST be up when the Nano starts: the Nano takes this position as Z = 0.
 #define PEN_MICROSTEPS    1     // Microstep jumpers of the Z driver. Like MICROSTEPS, they may not work (1)
-#define PEN_MM_PER_TURN   8.0f  // Pen travel for one turn of the motor (T8 lead screw: 8 mm)
+#define PEN_MM_PER_TURN   3.0f  // Pen travel for one turn of the motor (T8 lead screw: 8 mm)
 #define PEN_STEPS_PER_MM  (200.0f * PEN_MICROSTEPS / PEN_MM_PER_TURN) // 1.8 deg motor
 #define PEN_DOWN_MM       3.0f  // Pen travel from up to down (for M3 S below the midpoint)
-#define PEN_MAX_MM        10.0f // Z limit. The pen motor can go from 0 down to -PEN_MAX_MM
-#define PEN_FEED_MM       400.0f // Pen speed (mm/min). Keep it below MAX_STEP_RATE
+#define PEN_MAX_MM        5.0f // Z limit. The pen motor can go from 0 down to -PEN_MAX_MM
+#define PEN_FEED_MM       150.0f // Pen speed (mm/min). Keep it below MAX_STEP_RATE
 #define PEN_ACCEL         100.0f // Pen acceleration (mm/s^2)
 #define PEN_DIR_INVERT    0     // 1 = turn the pen motor the other way
 #define PEN_STEPPER_SETTLE_MS 30 // Short wait after a pen move
@@ -87,17 +88,16 @@
 #define RX_SIZE           128
 #define LINE_SIZE         96
 
-#if PEN_LIFT_STEPPER
-AccelStepper penStepper(AccelStepper::DRIVER, PIN_Z_STEP, PIN_Z_DIR);
-#else
-Servo penServo;
+#include "motion.h"
+#if !PEN_LIFT_STEPPER
+#include "pen_servo.h"
 #endif
 
 // Machine state
-float curX = 0.0f, curY = 0.0f;   // Commanded machine position (mm)
+float curX = 0.0f, curY = 0.0f;   // Machine position at the end of the queue (mm)
 float offX = 0.0f, offY = 0.0f;   // G92 offset: work = machine - offset
 float offZ = 0.0f;                // Same for Z (pen stepper). A soft reset keeps it
-long  stepA = 0, stepB = 0;       // Motor A/B step counters (or X/Y in Cartesian)
+long  planA = 0, planB = 0, planZ = 0;   // Motor steps at the end of the queue
 float feedRate   = DEFAULT_FEED_MM;
 float unitScale  = 1.0f;          // 1 = mm (G21), 25.4 = inch (G20)
 uint8_t motionMode = 0;           // Modal G0 / G1
@@ -105,8 +105,9 @@ bool  absMode = true;
 bool  penDown = false;
 bool  isPaused = false;
 bool  abortRequested = false;
-bool  jogging = false;
 bool  jogCancel = false;
+uint8_t jogSkip = 0;              // Bytes in rxq that came before a jog cancel
+bool  oldByte = false;            // The byte in work came before a jog cancel
 bool  sleeping = false;           // $SLP: the motors are released
 bool  alarmLock = false;          // After a wake-up: G-code is locked until $X or $H
 const char* machineState = "Idle";
@@ -123,85 +124,53 @@ bool    inParen = false;
 bool    inSemi = false;
 bool    lastWasCR = false;
 
-// --------------- Line stepping (AccelStepper) -----------------
-// AccelStepper makes ONE speed ramp for the longer motor travel. Each of its
-// steps calls these functions, which share the step between motors A and B.
-long   lineSteps = 0, lineA = 0, lineB = 0, errA = 0, errB = 0;
-int8_t incA = 1, incB = 1;
-
-void stepMotors(bool a, bool b, int8_t sense) {
-  if (a) digitalWrite(PIN_X_DIR, (incA * sense > 0) ? HIGH : LOW);
-  if (b) digitalWrite(PIN_Y_DIR, (incB * sense > 0) ? HIGH : LOW);
-  if (a) { digitalWrite(PIN_X_STEP, HIGH); stepA += incA * sense; }
-  if (b) { digitalWrite(PIN_Y_STEP, HIGH); stepB += incB * sense; }
-  delayMicroseconds(3);
-  if (a) digitalWrite(PIN_X_STEP, LOW);
-  if (b) digitalWrite(PIN_Y_STEP, LOW);
-}
-
-void stepForward() {
-  errA += lineA;
-  bool a = errA >= lineSteps;
-  if (a) errA -= lineSteps;
-  errB += lineB;
-  bool b = errB >= lineSteps;
-  if (b) errB -= lineSteps;
-  stepMotors(a, b, 1);
-}
-
-void stepBackward() {   // Exact reverse, in case the ramp overshoots a step
-  bool a = errA < lineA;
-  errA += (a ? lineSteps : 0) - lineA;
-  bool b = errB < lineB;
-  errB += (b ? lineSteps : 0) - lineB;
-  stepMotors(a, b, -1);
-}
-
-AccelStepper ramp(stepForward, stepBackward);
-
-// Slow down and stop on the line (pause and jog cancel)
-void brake(float accel) {
-  float v = ramp.speed();
-  long stopAt = ramp.currentPosition() + (long)(v * v / (2.0f * accel)) + 1;
-  if (stopAt < lineSteps) ramp.moveTo(stopAt);
-}
-
 // ---------------------- Position helpers ----------------------
-float stepsX() {
+// Where the motors are now (the queue can be ahead of this)
+void readSteps(long &a, long &b, long &z) {
+  noInterrupts();
+  a = posA;
+  b = posB;
+  z = posZ;
+  interrupts();
+}
+
+void stepsToXY(long a, long b, float &x, float &y) {
 #if COREXY_KINEMATICS
-  return (stepA + stepB) / (2.0f * STEPS_PER_MM);
+  x = (a + b) / (2.0f * STEPS_PER_MM);
+  y = (a - b) / (2.0f * STEPS_PER_MM);
 #else
-  return stepA / STEPS_PER_MM;
+  x = a / STEPS_PER_MM;
+  y = b / STEPS_PER_MM;
 #endif
 }
 
-float stepsY() {
-#if COREXY_KINEMATICS
-  return (stepA - stepB) / (2.0f * STEPS_PER_MM);
-#else
-  return stepB / STEPS_PER_MM;
-#endif
-}
-
-// Pen stepper position (machine Z, mm). Always 0 with a servo.
+// Pen stepper position at the end of the queue (machine Z, mm). Always 0 with a servo.
 float penZmm() {
-#if PEN_LIFT_STEPPER
-  return penStepper.currentPosition() / PEN_STEPS_PER_MM;
-#else
-  return 0.0f;
-#endif
+  return planZ / PEN_STEPS_PER_MM;
+}
+
+// The queue was dropped: the end of the queue is where the motors are
+void takeMotorPosition() {
+  readSteps(planA, planB, planZ);
+  stepsToXY(planA, planB, curX, curY);
 }
 
 // ---------------------- Serial handling -----------------------
 void sendStatus() {
+  long a, b, z;
+  float x, y;
+  readSteps(a, b, z);
+  stepsToXY(a, b, x, y);
   Serial.print('<');
-  Serial.print(isPaused ? "Hold" : machineState);
+  if (isPaused) Serial.print("Hold");
+  else if (motionPending()) Serial.print(jogQueued() ? "Jog" : "Run");
+  else Serial.print(machineState);
   Serial.print("|MPos:");
-  Serial.print(stepsX(), 3);
+  Serial.print(x, 3);
   Serial.print(',');
-  Serial.print(stepsY(), 3);
+  Serial.print(y, 3);
   Serial.print(',');
-  Serial.print(penZmm(), 3);
+  Serial.print(z / PEN_STEPS_PER_MM, 3);
   Serial.print("|WCO:");
   Serial.print(offX, 3);
   Serial.print(',');
@@ -218,15 +187,19 @@ bool isRealtime(int c) {
 void softReset() {
   abortRequested = true;
   isPaused = false;
+  jogCancel = false;
+  flushMotion();                        // Stop at once and drop the queue
+  takeMotorPosition();
 #if PEN_LIFT_STEPPER
-  penStepper.moveTo(lroundf(constrain(offZ, -PEN_MAX_MM, 0.0f) * PEN_STEPS_PER_MM));
+  queuePen(offZ, 0);                    // Lift the pen. The queue is empty: no wait
 #else
-  penServo.write(SERVO_UP_DEG);
+  servoWrite(SERVO_UP_DEG);
 #endif
   penDown = false;
 
   // Drop all pending input
   rxTail = rxHead;
+  jogSkip = 0;
   lineIdx = 0;
   lineOverflow = inParen = inSemi = false;
 
@@ -248,18 +221,36 @@ void softReset() {
 
 // Call this often. Realtime bytes act at once; all other bytes are queued.
 void pollSerial() {
-#if PEN_LIFT_STEPPER
-  penStepper.run();                     // Moves the pen motor, if it has a target
-#endif
+  if (jogCancel && !qRunning) {         // The jog has stopped: drop the rest of it
+    flushMotion();
+    takeMotorPosition();
+    jogCancel = false;
+  }
   while (Serial.available() > 0) {
     int c = Serial.peek();
     if (isRealtime(c)) {
       Serial.read();
-      if (c == '?')       sendStatus();
-      else if (c == '!')  isPaused = true;
-      else if (c == '~')  isPaused = false;
-      else if (c == 0x18) softReset();
-      else if (c == 0x85 && jogging) { jogCancel = true; isPaused = false; }
+      if (c == '?') {
+        sendStatus();
+      } else if (c == '!') {
+        isPaused = true;
+        holdRequest = true;             // The motors slow down and stop
+      } else if (c == '~') {
+        isPaused = false;
+        if (!jogCancel) {
+          holdRequest = false;
+          replanCurrent();
+          startMotion();
+        }
+      } else if (c == 0x18) {
+        softReset();
+      } else if (c == 0x85 && jogQueued()) {
+        jogCancel = true;
+        // Jog lines that are already here must not run. They still get "ok".
+        jogSkip = (uint8_t)(rxHead + RX_SIZE - rxTail) % RX_SIZE;
+        isPaused = false;
+        holdRequest = true;
+      }
       continue;
     }
     uint8_t next = (rxHead + 1) % RX_SIZE;
@@ -278,20 +269,36 @@ void waitWhilePaused() {
   while (isPaused && !abortRequested) pollSerial();
 }
 
+// Wait until all moves in the queue are done
+void syncMotion() {
+  while ((motionPending() || jogCancel) && !abortRequested) pollSerial();
+}
+
 // --------------------------- Motion ---------------------------
+// Wait for a free place in the queue. Return false after a soft reset.
+bool waitForRoom() {
+  while (queueFull() && !abortRequested) pollSerial();
+  return !abortRequested;
+}
+
 #if PEN_LIFT_STEPPER
-// Move the pen motor to a machine Z (mm). Wait until it is there.
-// Return true if the pen had to move. Serial bytes are still read while it moves.
-bool movePenTo(float zMm) {
+// Put a pen move (machine Z, mm) in the queue. Return true if the pen must move.
+bool queuePen(float zMm, uint8_t flags) {
   zMm = constrain(zMm, -PEN_MAX_MM, 0.0f);
   long target = lroundf(zMm * PEN_STEPS_PER_MM);
-  if (target == penStepper.currentPosition() && penStepper.distanceToGo() == 0) return false;
-  penStepper.setMaxSpeed(min(PEN_FEED_MM / 60.0f * PEN_STEPS_PER_MM, MAX_STEP_RATE));
-  penStepper.setAcceleration(PEN_ACCEL * PEN_STEPS_PER_MM);
-  penStepper.moveTo(target);
-  machineState = jogging ? "Jog" : "Run";
-  while (penStepper.distanceToGo() != 0 && !abortRequested) pollSerial();
-  machineState = "Idle";
+  long dZ = target - planZ;
+  if (dZ == 0) return false;
+  planZ = target;
+  addBlock(0, 0, dZ, labs(dZ) / PEN_STEPS_PER_MM, PEN_FEED_MM / 60.0f, PEN_ACCEL,
+           0.0f, 0.0f, flags);
+  return true;
+}
+
+// Move the pen after the moves in the queue. Wait until it is there.
+bool movePenTo(float zMm, uint8_t flags) {
+  syncMotion();
+  if (abortRequested || !queuePen(zMm, flags)) return false;
+  syncMotion();
   return true;
 }
 #endif
@@ -300,23 +307,29 @@ void setPenByS(float sVal) {
   bool down = sVal < ((SERVO_UP_S + SERVO_DOWN_S) * 0.5f);
 #if PEN_LIFT_STEPPER
   penDown = down;                       // Always move: the pen can be at any Z
-  if (movePenTo(offZ - (down ? PEN_DOWN_MM : 0.0f))) waitMs(PEN_STEPPER_SETTLE_MS);
+  if (movePenTo(offZ - (down ? PEN_DOWN_MM : 0.0f), 0)) waitMs(PEN_STEPPER_SETTLE_MS);
 #else
   if (down == penDown) return;
+  syncMotion();                         // The pen moves after the lines before it
+  if (abortRequested) return;
   penDown = down;
-  penServo.write(down ? SERVO_DOWN_DEG : SERVO_UP_DEG);
+  servoWrite(down ? SERVO_DOWN_DEG : SERVO_UP_DEG);
   waitMs(PEN_SETTLE_MS);                // Do not draw while the pen still moves
 #endif
 }
 
-// Target is in machine coordinates (mm), feed in mm/min
-void moveTo(float targetX, float targetY, float fRate) {
+// Put a line in the queue. Target in machine coordinates (mm), feed in mm/min.
+void moveTo(float targetX, float targetY, float fRate, uint8_t flags) {
   // Enforce soft safety limits
   targetX = constrain(targetX, 0.0f, MAX_X_MM);
   targetY = constrain(targetY, 0.0f, MAX_Y_MM);
 
   if (fRate <= 0.0f) fRate = feedRate;
   if (fRate > MAX_FEED_MM) fRate = MAX_FEED_MM;
+
+  uint8_t before = flushCount;
+  if (!waitForRoom()) return;
+  if ((flags & BLOCK_JOG) && before != flushCount) return;   // The jog was cancelled
 
 #if COREXY_KINEMATICS
   long targetA = lroundf((targetX + targetY) * STEPS_PER_MM);
@@ -326,55 +339,18 @@ void moveTo(float targetX, float targetY, float fRate) {
   long targetB = lroundf(targetY * STEPS_PER_MM);
 #endif
 
-  long dA = targetA - stepA;
-  long dB = targetB - stepB;
-  lineA = labs(dA);
-  lineB = labs(dB);
-  lineSteps = max(lineA, lineB);
-  if (lineSteps == 0) {
-    curX = targetX;
-    curY = targetY;
-    return;
-  }
-  incA = (dA >= 0) ? 1 : -1;
-  incB = (dB >= 0) ? 1 : -1;
-  errA = errB = 0;
-
-  // Convert speed and acceleration from "mm along the line" to ramp steps
   float dx = targetX - curX;
   float dy = targetY - curY;
+  curX = targetX;
+  curY = targetY;
+  long dA = targetA - planA;
+  long dB = targetB - planB;
+  if (dA == 0 && dB == 0) return;
+  planA = targetA;
+  planB = targetB;
   float dist = max(sqrtf(dx * dx + dy * dy), 1.0f / STEPS_PER_MM);
-  float perMm = lineSteps / dist;
-  float speed = min(fRate / 60.0f * perMm, MAX_STEP_RATE);
-  float accel = ACCELERATION * perMm;
-
-  ramp.setCurrentPosition(0);           // Each line starts from rest
-  ramp.setMaxSpeed(speed);
-  ramp.setAcceleration(accel);
-  ramp.moveTo(lineSteps);
-  machineState = jogging ? "Jog" : "Run";
-  bool braking = false;
-
-  while (true) {
-    pollSerial();
-    if (abortRequested) break;                  // ABORT: stop at once
-    if ((isPaused || jogCancel) && !braking) {
-      brake(accel);
-      braking = true;
-    }
-    if (!ramp.run()) {                          // Motors are at rest
-      if (jogCancel || ramp.currentPosition() >= lineSteps) break;
-      if (!isPaused) {                          // Resume after a pause
-        ramp.moveTo(lineSteps);
-        braking = false;
-      }
-    }
-  }
-  bool stopped = ramp.currentPosition() != lineSteps;
-
-  curX = stopped ? stepsX() : targetX;
-  curY = stopped ? stepsY() : targetY;
-  machineState = "Idle";
+  addBlock(dA, dB, 0, dist, fRate / 60.0f, ACCELERATION, dx / dist, dy / dist,
+           BLOCK_XY | flags);
 }
 
 // --------------------------- G-code ---------------------------
@@ -459,14 +435,19 @@ uint8_t runGcode(const char* p, bool isJog) {
   if (penUp)       setPenByS(SERVO_UP_S);
   else if (penCmd) setPenByS(sVal);
 
-  if (clearOffset) offX = offY = offZ = 0.0f;
+  if (clearOffset) {
+    syncMotion();
+    offX = offY = offZ = 0.0f;
+  }
 
   if (dwell) {
+    syncMotion();
     if (pSec > 0.0f) waitMs((unsigned long)(pSec * 1000.0f));
     return 0;
   }
 
   if (setOffset) {                                // Machine position stays the same
+    syncMotion();
     if (hasX) offX = curX - x;
     if (hasY) offY = curY - y;
     if (hasZ) offZ = penZmm() - z;
@@ -475,11 +456,9 @@ uint8_t runGcode(const char* p, bool isJog) {
 
 #if PEN_LIFT_STEPPER
   if (hasZ && !abortRequested) {                  // Z first, then X and Y
+    syncMotion();                                 // penZmm() is then the real Z
     float tz = rel ? penZmm() + z : z + offZ;
-    jogging = isJog;
-    movePenTo(tz);
-    jogging = false;
-    jogCancel = false;
+    movePenTo(tz, isJog ? BLOCK_JOG : 0);
     penDown = (tz - offZ) < -PEN_DOWN_MM * 0.5f;  // Keep the M3 state in line with Z
   }
 #endif
@@ -489,10 +468,7 @@ uint8_t runGcode(const char* p, bool isJog) {
     if (hasX) tx = rel ? curX + x : x + offX;
     if (hasY) ty = rel ? curY + y : y + offY;
     float speed = isJog ? f : (mode == 0 ? MAX_FEED_MM : feedRate);
-    jogging = isJog;
-    moveTo(tx, ty, speed);
-    jogging = false;
-    jogCancel = false;
+    moveTo(tx, ty, speed, isJog ? BLOCK_JOG : 0);
   }
   return 0;
 }
@@ -505,9 +481,10 @@ void processLine(const char* line) {
   bool isHome = strcmp(line, "$H") == 0;
 
   if (strcmp(line, "$SLP") == 0) {
+    syncMotion();                       // Sleep after the moves in the queue
     if (sleeping) {
       err = 9;
-    } else {
+    } else if (!abortRequested) {
       digitalWrite(PIN_ENABLE, HIGH);   // Active LOW: HIGH = no current
       sleeping = true;
       machineState = "Sleep";
@@ -517,22 +494,28 @@ void processLine(const char* line) {
   } else if (alarmLock && (!isSystem || isJog)) {
     err = 9;                            // Alarm: G-code is locked until $X or $H
   } else if (isSystem) {
-    if (isJog) {
+    if (isJog && oldByte) {
+      // Cancelled with the jog before it
+    } else if (isJog) {
       err = runGcode(line + 3, true);
     } else if (strcmp(line, "$X") == 0) {
       alarmLock = false;                // Unlock. The position stays
       machineState = "Idle";
     } else if (isHome && alarmLock) {
       // The head is in the corner (the user put it there). Take it as X0 Y0. No move.
+      noInterrupts();
+      posA = posB = 0;
+      interrupts();
+      planA = planB = 0;
       curX = curY = 0.0f;
-      stepA = stepB = 0;
       alarmLock = false;
       machineState = "Idle";
     } else if (isHome) {
       // No limit switches in test mode: lift pen and return to machine (0, 0)
       waitWhilePaused();
       setPenByS(SERVO_UP_S);
-      if (!abortRequested) moveTo(0.0f, 0.0f, DEFAULT_FEED_MM);
+      if (!abortRequested) moveTo(0.0f, 0.0f, DEFAULT_FEED_MM, 0);
+      syncMotion();                     // "ok" when the head is at home
     }
     // Other $ commands ($$, $1=255 ...) are only acknowledged
   } else {
@@ -580,19 +563,16 @@ void setup() {
   pinMode(PIN_X_DIR, OUTPUT);
   pinMode(PIN_Y_STEP, OUTPUT);
   pinMode(PIN_Y_DIR, OUTPUT);
+  pinMode(PIN_Z_STEP, OUTPUT);
+  pinMode(PIN_Z_DIR, OUTPUT);
   pinMode(PIN_ENABLE, OUTPUT);
 
   digitalWrite(PIN_ENABLE, LOW); // Lock A4988 steppers (Active LOW)
 
-#if PEN_LIFT_STEPPER
-  penStepper.setPinsInverted(PEN_DIR_INVERT != 0, false, false);
-  penStepper.setMinPulseWidth(3);
-  penStepper.setMaxSpeed(min(PEN_FEED_MM / 60.0f * PEN_STEPS_PER_MM, MAX_STEP_RATE));
-  penStepper.setAcceleration(PEN_ACCEL * PEN_STEPS_PER_MM);
-  penStepper.setCurrentPosition(0);     // The pen is up now. This is Z = 0
-#else
-  penServo.attach(PIN_SERVO);
-  penServo.write(SERVO_UP_DEG);
+  setupStepTimer();
+#if !PEN_LIFT_STEPPER
+  servoWrite(SERVO_UP_DEG);             // With a stepper, the pen is up now: Z = 0
+  servoBegin();
 #endif
 
   delay(200);
@@ -604,5 +584,7 @@ void loop() {
   if (rxTail == rxHead) return;
   char c = rxq[rxTail];
   rxTail = (rxTail + 1) % RX_SIZE;
-  addChar(c);
+  oldByte = jogSkip > 0;                // Count before the line runs: a cancel can
+  if (oldByte) jogSkip--;               // come while it runs
+  addChar(c);                           // Runs the line at its end
 }

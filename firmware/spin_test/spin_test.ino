@@ -1,35 +1,59 @@
-// Motor spin test: Arduino Nano + CNC Shield V4 + A4988
-// Each test turns a motor forward, then back. Serial Monitor: 115200 baud.
+// Arduino Nano CNC Shield V4 Pinout
+// #define X_STEP_PIN 5
+// #define X_DIR_PIN  2
 
-const int ENABLE_PIN = 8;        // LOW = drivers on
-const int STEPS = 800;           // 1/16 step = 1/4 turn, full step = 4 turns
-const int HALF_PERIOD_US = 1000; // Smaller number = faster
+// #define Y_STEP_PIN 6
+// #define Y_DIR_PIN  3
 
-void spin(const char* name, int stepPin, int dirPin) {
-  Serial.println(name);
-  for (int pass = 0; pass < 2; pass++) {
-    digitalWrite(dirPin, pass == 0 ? HIGH : LOW);
-    delay(5);
-    for (int i = 0; i < STEPS; i++) {
-      digitalWrite(stepPin, HIGH);
-      delayMicroseconds(HALF_PERIOD_US);
-      digitalWrite(stepPin, LOW);
-      delayMicroseconds(HALF_PERIOD_US);
-    }
-    delay(500);
-  }
-  delay(2000);                   // Pause before the next test
-}
+#define Z_STEP_PIN 7
+#define Z_DIR_PIN  4
+
+#define EN_PIN     8  // Shared Enable pin (Active LOW)
+
+// TMC2208 defaults to 1/8 microstepping when MS1 & MS2 are unconnected/LOW.
+// For a standard 1.8\u00b0 (200 steps/rev) motor: 200 * 8 = 1600 steps per revolution.
+const int STEPS_PER_REV = 1600; 
 
 void setup() {
-  Serial.begin(115200);
-  for (int pin = 2; pin <= 7; pin++) pinMode(pin, OUTPUT);
-  pinMode(ENABLE_PIN, OUTPUT);
-  digitalWrite(ENABLE_PIN, LOW);
-  delay(2000);
+  // pinMode(X_STEP_PIN, OUTPUT);
+  // pinMode(X_DIR_PIN, OUTPUT);
+  // pinMode(Y_STEP_PIN, OUTPUT);
+  // pinMode(Y_DIR_PIN, OUTPUT);
+  pinMode(Z_STEP_PIN, OUTPUT);
+  pinMode(Z_DIR_PIN, OUTPUT);
+  
+  pinMode(EN_PIN, OUTPUT);
+  digitalWrite(EN_PIN, LOW); // Enable the TMC2208 drivers
 }
 
 void loop() {
-  spin("Test 2: X driver, STEP=D5 DIR=D2", 5, 2);
-  spin("Test 4: Y driver, STEP=D6 DIR=D3", 6, 3);
+  // Set direction to Clockwise
+  // digitalWrite(X_DIR_PIN, HIGH);
+  // digitalWrite(Y_DIR_PIN, HIGH);
+  digitalWrite(Z_DIR_PIN, HIGH);
+  
+  spinMotors(STEPS_PER_REV);
+  delay(1000);
+
+  // Set direction to Counter-Clockwise
+  // digitalWrite(X_DIR_PIN, LOW);
+  // digitalWrite(Y_DIR_PIN, LOW);
+  digitalWrite(Z_DIR_PIN, LOW);
+  
+  spinMotors(STEPS_PER_REV);
+  delay(1000);
+}
+
+void spinMotors(int steps) {
+  for (int i = 0; i < steps; i++) {
+    // digitalWrite(X_STEP_PIN, HIGH);
+    // digitalWrite(Y_STEP_PIN, HIGH);
+    digitalWrite(Z_STEP_PIN, HIGH);
+    delayMicroseconds(500); // Adjust to change speed (lower = faster)
+    
+    // digitalWrite(X_STEP_PIN, LOW);
+    // digitalWrite(Y_STEP_PIN, LOW);
+    digitalWrite(Z_STEP_PIN, LOW);
+    delayMicroseconds(500);
+  }
 }
