@@ -53,7 +53,7 @@
 // With PEN_LIFT_STEPPER 1, choose the motor:
 //   0 = bipolar motor with a driver in the Z socket
 //   1 = 28BYJ-48 (5 V) with a ULN2003 board on four free pins of the Nano
-#define PEN_STEPPER_ULN2003 0
+#define PEN_STEPPER_ULN2003 1
 // Stepper pen lift. Z = 0 is "pen up". Down is a negative Z (0 to -PEN_MAX_MM).
 // The pen MUST be up when the Nano starts: the Nano takes this position as Z = 0.
 #if PEN_STEPPER_ULN2003
@@ -70,7 +70,7 @@
   #define ULN_HOLD          0       // 0 = coils off when idle (cool motor), 1 = always on
   #define PEN_STEPS_PER_MM  (4096.0f / ULN_MM_PER_TURN) // Half steps, 1:64 gear
   #define PEN_FEED_MM       (ULN_STEP_RATE * 60.0f / PEN_STEPS_PER_MM) // mm/min
-  #define PEN_ACCEL         (4000.0f / PEN_STEPS_PER_MM)               // mm/s^2
+  #define PEN_ACCEL         (8000.0f / PEN_STEPS_PER_MM)               // mm/s^2
 #else
   #define PEN_MICROSTEPS    1     // Microstep jumpers of the Z driver. Like MICROSTEPS, they may not work (1)
   #define PEN_MM_PER_TURN   3.0f  // Pen travel for one turn of the motor (T8 lead screw: 8 mm)
@@ -78,7 +78,7 @@
   #define PEN_FEED_MM       150.0f // Pen speed (mm/min). Keep it below MAX_STEP_RATE
   #define PEN_ACCEL         100.0f // Pen acceleration (mm/s^2)
 #endif
-#define PEN_DOWN_MM       3.0f  // Pen travel from up to down (for M3 S below the midpoint)
+#define PEN_DOWN_MM       4.0f  // Pen travel from up to down (for M3 S below the midpoint)
 #define PEN_MAX_MM        5.0f // Z limit. The pen motor can go from 0 down to -PEN_MAX_MM
 #define PEN_DIR_INVERT    0     // 1 = turn the pen motor the other way
 #define PEN_STEPPER_SETTLE_MS 30 // Short wait after a pen move
