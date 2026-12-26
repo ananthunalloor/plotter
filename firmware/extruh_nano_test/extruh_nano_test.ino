@@ -13,6 +13,9 @@
  *  - Pen lift: an SG90 servo (M3 / M5) or, with PEN_LIFT_STEPPER 1, a stepper motor
  *    on the Z socket of the shield. The stepper takes M3 / M5 and also Z moves.
  *
+ * The pen stepper can also be a small 28BYJ-48 with a ULN2003 board
+ * (PEN_STEPPER_ULN2003 1). It does not use the Z socket.
+ *
  * Release the motors ($SLP), like grbl 1.1:
  *  - $SLP sets the enable pin high. The motors have no current, and you can move the
  *    carriage by hand. The pen stepper (Z) is released too: it shares the enable pin.
@@ -47,17 +50,41 @@
 
 // ---- Pen lift: SG90 servo (default) or a stepper motor on the Z socket ----
 #define PEN_LIFT_STEPPER  1     // 0 = SG90 servo on D11, 1 = stepper motor on the Z socket
+// With PEN_LIFT_STEPPER 1, choose the motor:
+//   0 = bipolar motor with a driver in the Z socket
+//   1 = 28BYJ-48 (5 V) with a ULN2003 board on four free pins of the Nano
+#define PEN_STEPPER_ULN2003 0
 // Stepper pen lift. Z = 0 is "pen up". Down is a negative Z (0 to -PEN_MAX_MM).
 // The pen MUST be up when the Nano starts: the Nano takes this position as Z = 0.
-#define PEN_MICROSTEPS    1     // Microstep jumpers of the Z driver. Like MICROSTEPS, they may not work (1)
-#define PEN_MM_PER_TURN   3.0f  // Pen travel for one turn of the motor (T8 lead screw: 8 mm)
-#define PEN_STEPS_PER_MM  (200.0f * PEN_MICROSTEPS / PEN_MM_PER_TURN) // 1.8 deg motor
+#if PEN_STEPPER_ULN2003
+  // ULN2003 IN1..IN4. Use any free pins: A0..A5, 9, 10, 12, 13 (not 11 = servo pin)
+  #define ULN_IN1           A0
+  #define ULN_IN2           A1
+  #define ULN_IN3           A2
+  #define ULN_IN4           A3
+  // Pen travel for one turn of the output shaft. It depends on your pen mechanism.
+  // Start with a large value: then a wrong value moves the pen too little, not too far.
+  // Calibrate: send "G0 Z-3", measure the travel, new value = old value x travel / 3.
+  #define ULN_MM_PER_TURN   30.0f
+  #define ULN_STEP_RATE     800.0f  // Half steps/s. Lower it if the motor hums and does not turn
+  #define ULN_HOLD          0       // 0 = coils off when idle (cool motor), 1 = always on
+  #define PEN_STEPS_PER_MM  (4096.0f / ULN_MM_PER_TURN) // Half steps, 1:64 gear
+  #define PEN_FEED_MM       (ULN_STEP_RATE * 60.0f / PEN_STEPS_PER_MM) // mm/min
+  #define PEN_ACCEL         (4000.0f / PEN_STEPS_PER_MM)               // mm/s^2
+#else
+  #define PEN_MICROSTEPS    1     // Microstep jumpers of the Z driver. Like MICROSTEPS, they may not work (1)
+  #define PEN_MM_PER_TURN   3.0f  // Pen travel for one turn of the motor (T8 lead screw: 8 mm)
+  #define PEN_STEPS_PER_MM  (200.0f * PEN_MICROSTEPS / PEN_MM_PER_TURN) // 1.8 deg motor
+  #define PEN_FEED_MM       150.0f // Pen speed (mm/min). Keep it below MAX_STEP_RATE
+  #define PEN_ACCEL         100.0f // Pen acceleration (mm/s^2)
+#endif
 #define PEN_DOWN_MM       3.0f  // Pen travel from up to down (for M3 S below the midpoint)
 #define PEN_MAX_MM        5.0f // Z limit. The pen motor can go from 0 down to -PEN_MAX_MM
-#define PEN_FEED_MM       150.0f // Pen speed (mm/min). Keep it below MAX_STEP_RATE
-#define PEN_ACCEL         100.0f // Pen acceleration (mm/s^2)
 #define PEN_DIR_INVERT    0     // 1 = turn the pen motor the other way
 #define PEN_STEPPER_SETTLE_MS 30 // Short wait after a pen move
+#if PEN_STEPPER_ULN2003 && !PEN_LIFT_STEPPER
+  #error "PEN_STEPPER_ULN2003 needs PEN_LIFT_STEPPER 1"
+#endif
 
 // Arduino Nano CNC Shield V4.0 Pinout
 #if SHIELD_STEP_DIR_SWAPPED
@@ -486,6 +513,9 @@ void processLine(const char* line) {
       err = 9;
     } else if (!abortRequested) {
       digitalWrite(PIN_ENABLE, HIGH);   // Active LOW: HIGH = no current
+#if PEN_STEPPER_ULN2003
+      ulnOff();                         // The ULN2003 does not use the enable pin
+#endif
       sleeping = true;
       machineState = "Sleep";
     }
@@ -568,6 +598,9 @@ void setup() {
   pinMode(PIN_ENABLE, OUTPUT);
 
   digitalWrite(PIN_ENABLE, LOW); // Lock A4988 steppers (Active LOW)
+#if PEN_STEPPER_ULN2003
+  ulnSetup();
+#endif
 
   setupStepTimer();
 #if !PEN_LIFT_STEPPER
@@ -580,6 +613,9 @@ void setup() {
 }
 
 void loop() {
+#if PEN_STEPPER_ULN2003
+  ulnIdle();
+#endif
   pollSerial();
   if (rxTail == rxHead) return;
   char c = rxq[rxTail];

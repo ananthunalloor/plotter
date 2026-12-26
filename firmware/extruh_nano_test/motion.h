@@ -48,6 +48,48 @@ uint32_t errA = 0, errB = 0, errZ = 0;
 uint32_t rateQ8 = 0;                       // Step rate now, in 1/256 steps/s
 uint8_t flushCount = 0;                    // Changes each time the queue is dropped
 
+#if PEN_STEPPER_ULN2003
+// ------------------- 28BYJ-48 pen motor on a ULN2003 -----------------------
+// The motor has no STEP and DIR pins: the Nano switches the four coils itself.
+static const uint8_t ULN_SEQUENCE[8] = { 0x1, 0x3, 0x2, 0x6, 0x4, 0xC, 0x8, 0x9 }; // Half steps
+static const uint8_t ULN_PINS[4] = { ULN_IN1, ULN_IN2, ULN_IN3, ULN_IN4 };
+static volatile uint8_t *ulnPort[4];
+static uint8_t ulnBit[4];
+static uint8_t ulnPhase = 0;
+static volatile bool ulnOn = false;
+
+static void ulnWrite(uint8_t coils) {
+  for (uint8_t i = 0; i < 4; i++, coils >>= 1) {
+    if (coils & 1) *ulnPort[i] |= ulnBit[i];
+    else           *ulnPort[i] &= ~ulnBit[i];
+  }
+}
+
+// One half step. Only the step interrupt calls this.
+static void ulnStep(bool forward) {
+  ulnPhase = (ulnPhase + (forward ? 1 : 7)) & 7;
+  ulnWrite(ULN_SEQUENCE[ulnPhase]);
+  ulnOn = true;
+}
+
+// All coils off. The gear holds the pen position.
+void ulnOff() {
+  noInterrupts();
+  ulnWrite(0);
+  ulnOn = false;
+  interrupts();
+}
+
+void ulnSetup() {
+  for (uint8_t i = 0; i < 4; i++) {
+    pinMode(ULN_PINS[i], OUTPUT);
+    ulnPort[i] = portOutputRegister(digitalPinToPort(ULN_PINS[i]));
+    ulnBit[i] = digitalPinToBitMask(ULN_PINS[i]);
+  }
+  ulnOff();
+}
+#endif
+
 // ----------------------------- Step interrupt -----------------------------
 inline uint8_t queueIndex(uint8_t i) { return (uint8_t)(qTail + i) % BLOCKS; }
 
@@ -85,7 +127,15 @@ ISR(TIMER1_COMPA_vect) {
   errB += k.b;
   if (errB >= k.total) { errB -= k.total; pulse |= STEP_MASK_B; posB += (k.flags & NEG_B) ? -1 : 1; }
   errZ += k.z;
-  if (errZ >= k.total) { errZ -= k.total; pulse |= STEP_MASK_Z; posZ += (k.flags & NEG_Z) ? -1 : 1; }
+  if (errZ >= k.total) {
+    errZ -= k.total;
+    posZ += (k.flags & NEG_Z) ? -1 : 1;
+#if PEN_STEPPER_ULN2003
+    ulnStep(((k.flags & NEG_Z) == 0) != (PEN_DIR_INVERT != 0));
+#else
+    pulse |= STEP_MASK_Z;
+#endif
+  }
   PORTD |= pulse;
   stepsDone++;
 
@@ -231,6 +281,16 @@ void flushMotion() {
   PORTD &= ~STEP_MASK;
   interrupts();
 }
+
+bool motionPending();
+#if PEN_STEPPER_ULN2003
+// Call this from loop(): coils off a short time after the last move
+void ulnIdle() {
+  static unsigned long busyAt = 0;
+  if (motionPending()) busyAt = millis();
+  else if (!ULN_HOLD && ulnOn && millis() - busyAt > 100) ulnOff();
+}
+#endif
 
 bool queueFull() { return qCount >= BLOCKS; }
 bool motionPending() { return qCount > 0; }

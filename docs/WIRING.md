@@ -120,6 +120,21 @@ The Nano sits on a CNC Shield V4.0. Three A4988 drivers plug into the shield (X,
 Do not wire the Nano `TX` / `RX` (5V) to the Pi GPIO (3.3V). Use the USB cable.
 
 ### Circuit Diagram
+### Option: pen lift with a 28BYJ-48 and a ULN2003 board
+
+In the sketch, set `PEN_LIFT_STEPPER 1` and `PEN_STEPPER_ULN2003 1`. The Z socket stays empty. In the Pi server, set `EXTRUH_PEN_LIFT=stepper`.
+
+| ULN2003 board | Connects To | Notes |
+| :--- | :--- | :--- |
+| `IN1` / `IN2` / `IN3` / `IN4` | Nano `A0` / `A1` / `A2` / `A3` | If your shield has no pins for these, use other free pins and change `ULN_IN1` to `ULN_IN4`. |
+| `+` (5V) | 5V BEC | Not the Nano 5V pin: the motor takes about 0.2 A. |
+| `-` (GND) | Common `GND` | |
+| Motor socket | 28BYJ-48 (5 V type) plug | |
+
+- The pen must be up when the Nano starts.
+- Set `ULN_MM_PER_TURN` to your pen mechanism. Send `G0 Z-3`, measure the travel. New value = old value x travel / 3.
+- Wrong direction: set `PEN_DIR_INVERT 1`.
+
 ![Arduino Nano circuit: Pi Zero W, Nano on a CNC shield, three A4988 drivers, motors, pen servo and power](nano-cnc-shield-circuit.svg)
 
 The same label means the same wire. All grounds are joined. Dashed parts are the pen-lift stepper option.
