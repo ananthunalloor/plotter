@@ -50,13 +50,24 @@ in `firmware/extruh_pen_stepper.gcode` (`$338`, `$142`, `$152`, `$212`) and set 
    The servo pin `D11` is not used.
 4. The Nano limits Z to 0 down to `-PEN_MAX_MM`.
 
-### 28BYJ-48 with a ULN2003 board (Nano only)
+### 28BYJ-48 with a ULN2003 board
 
 1. Set `PEN_LIFT_STEPPER 1` and `PEN_STEPPER_ULN2003 1`. The Z socket stays empty.
 2. Connect the board as in [WIRING.md](WIRING.md#option-pen-lift-with-a-28byj-48-and-a-uln2003-board).
 3. Pi server: `--pen-lift stepper`. Motion tester: **Stepper (Z / 28BYJ-48)**. The desktop app needs no change.
 4. Set `ULN_MM_PER_TURN`. The Calibration Wizard (step "Pen lift") gives the factor: divide the value by it.
    `PEN_MM_PER_TURN` and `PEN_MICROSTEPS` have no effect with this motor.
+
+## 28BYJ-48 on the Pico
+
+1. Build: `./firmware/build_grblhal.sh --pen-28byj48`. Flash the file that ends in `_28byj48.uf2`.
+2. Connect the ULN2003 board as in [WIRING.md](WIRING.md#option-28byj-48-on-the-pico). No TMC2209 #3.
+3. Send the settings: `./scripts/push_grbl_config.sh --pen-28byj48`.
+4. Pi server: `--pen-lift stepper`. Motion tester: **Stepper (Z / 28BYJ-48)**.
+5. Measure the travel. The Calibration Wizard (step "Pen lift") corrects `$102`.
+6. The pen moves the wrong way: `$3=4`.
+
+The pen must be up at power-up. The coils are off when the pen does not move.
 
 ## Set the depth
 

@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1500" viewBox="0 0 1600 1500" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1650" viewBox="0 0 1600 1650" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
 <title>ExtruH A3 pen plotter: Pico driver circuit</title>
-<desc>Raspberry Pi Pico driving two TMC2209 stepper drivers over STEP/DIR/EN and a shared UART line, with DIAG lines for sensorless homing, an SG90 pen servo and the Pi Zero W host. An optional third TMC2209 (dashed) drives a pen-lift stepper motor on the Z axis.</desc>
-<defs><marker id="a64748b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#64748b"/></marker><marker id="ae11d48" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#e11d48"/></marker><marker id="a2563eb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#2563eb"/></marker><marker id="a0891b2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#0891b2"/></marker><marker id="ad97706" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#d97706"/></marker><marker id="ac026d3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#c026d3"/></marker></defs>
-<rect width="1600" height="1500" fill="#ffffff"/>
+<desc>Raspberry Pi Pico driving two TMC2209 stepper drivers over STEP/DIR/EN and a shared UART line, with DIAG lines for sensorless homing, an SG90 pen servo and the Pi Zero W host. An optional third TMC2209 (dashed) drives a pen-lift stepper motor on the Z axis. A second option is a 28BYJ-48 motor on a ULN2003 board (IN1-IN4 on GP10-GP13, 5 V from the BEC).</desc>
+<defs><marker id="abe185d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#be185d"/></marker><marker id="a64748b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#64748b"/></marker><marker id="ae11d48" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#e11d48"/></marker><marker id="a2563eb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#2563eb"/></marker><marker id="a0891b2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#0891b2"/></marker><marker id="ad97706" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#d97706"/></marker><marker id="ac026d3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#c026d3"/></marker></defs>
+<rect width="1600" height="1650" fill="#ffffff"/>
 <text x="40" y="42" font-size="24" text-anchor="start" font-weight="700" fill="#0f172a">ExtruH A3 pen plotter: Pico driver circuit</text>
 <text x="40" y="66" font-size="13" text-anchor="start" font-weight="400" fill="#64748b">Raspberry Pi Pico / Pico 2 (W) with grblHAL, 2x TMC2209 (UART + StallGuard4). 3.3 V logic.</text>
-<text x="40" y="84" font-size="13" text-anchor="start" font-weight="400" fill="#64748b">Pen lift: SG90 servo (default) or an optional third TMC2209 for a stepper motor (dashed).</text>
+<text x="40" y="84" font-size="13" text-anchor="start" font-weight="400" fill="#64748b">Pen lift: SG90 servo (default), or a stepper motor: TMC2209 #3 or a 28BYJ-48 on a ULN2003 board (dashed).</text>
 <line x1="800" y1="36" x2="826" y2="36" stroke="#2563eb" stroke-width="4" stroke-linecap="round"/>
 <text x="834" y="40" font-size="12.5" text-anchor="start" font-weight="600" fill="#2563eb">STEP</text>
 <line x1="950" y1="36" x2="976" y2="36" stroke="#0891b2" stroke-width="4" stroke-linecap="round"/>
@@ -26,8 +26,10 @@
 <text x="1284" y="64" font-size="12.5" text-anchor="start" font-weight="600" fill="#b91c1c">VMOT</text>
 <line x1="1400" y1="60" x2="1426" y2="60" stroke="#1f2937" stroke-width="4" stroke-linecap="round"/>
 <text x="1434" y="64" font-size="12.5" text-anchor="start" font-weight="600" fill="#1f2937">GND</text>
-<line x1="800" y1="84" x2="826" y2="84" stroke="#64748b" stroke-width="3" stroke-dasharray="7 5"/>
-<text x="834" y="88" font-size="12" text-anchor="start" font-weight="600" fill="#64748b">dashed = option (pen-lift stepper)</text>
+<line x1="800" y1="84" x2="826" y2="84" stroke="#be185d" stroke-width="4" stroke-linecap="round"/>
+<text x="834" y="88" font-size="12.5" text-anchor="start" font-weight="600" fill="#be185d">IN1-4</text>
+<line x1="950" y1="84" x2="976" y2="84" stroke="#64748b" stroke-width="3" stroke-dasharray="7 5"/>
+<text x="984" y="88" font-size="12" text-anchor="start" font-weight="600" fill="#64748b">dashed = option (pen-lift stepper)</text>
 <rect x="40" y="130" width="210" height="260" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
 <text x="145.0" y="154" font-size="15" text-anchor="middle" font-weight="700" fill="#0f172a">Raspberry Pi Zero W</text>
 <text x="145.0" y="172" font-size="11.5" text-anchor="middle" font-weight="400" fill="#64748b">host: pi-server</text>
@@ -42,7 +44,7 @@
 <text x="272" y="275" font-size="10" text-anchor="start" font-weight="400" fill="#64748b">pin 8</text>
 <text x="272" y="305" font-size="10" text-anchor="start" font-weight="400" fill="#64748b">pin 10</text>
 <text x="272" y="335" font-size="10" text-anchor="start" font-weight="400" fill="#64748b">pin 6</text>
-<rect x="410" y="130" width="240" height="1130" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
+<rect x="410" y="130" width="240" height="1360" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="2"/>
 <text x="530.0" y="154" font-size="15" text-anchor="middle" font-weight="700" fill="#0f172a">Raspberry Pi Pico / Pico 2 (W)</text>
 <text x="530.0" y="172" font-size="11.5" text-anchor="middle" font-weight="400" fill="#64748b">RP2040 / RP2350, grblHAL</text>
 <rect x="407" y="187" width="6" height="6" fill="#334155"/>
@@ -98,6 +100,46 @@
 <rect x="647" y="1177" width="6" height="6" fill="#334155"/>
 <text x="640" y="1184" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">GP4  Z_STEP</text>
 <text x="672" y="1175" font-size="10" text-anchor="start" font-weight="400" fill="#64748b">pin 6</text>
+<rect x="40" y="1290" width="210" height="180" rx="8" fill="#f8fafc" stroke="#334155" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="145.0" y="1314" font-size="15" text-anchor="middle" font-weight="700" fill="#0f172a">ULN2003 board</text>
+<text x="145.0" y="1332" font-size="11.5" text-anchor="middle" font-weight="400" fill="#64748b">28BYJ-48 (5 V) plugs in</text>
+<rect x="247" y="1355" width="6" height="6" fill="#334155"/>
+<text x="240" y="1362" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">IN1</text>
+<rect x="407" y="1355" width="6" height="6" fill="#334155"/>
+<text x="420" y="1362" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">GP10  IN1</text>
+<text x="388" y="1353" font-size="10" text-anchor="end" font-weight="400" fill="#64748b">pin 14</text>
+<path d="M410,1358 L250,1358" fill="none" stroke="#be185d" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 5" marker-end="url(#abe185d)"/>
+<rect x="247" y="1379" width="6" height="6" fill="#334155"/>
+<text x="240" y="1386" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">IN2</text>
+<rect x="407" y="1379" width="6" height="6" fill="#334155"/>
+<text x="420" y="1386" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">GP11  IN2</text>
+<text x="388" y="1377" font-size="10" text-anchor="end" font-weight="400" fill="#64748b">pin 15</text>
+<path d="M410,1382 L250,1382" fill="none" stroke="#be185d" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 5" marker-end="url(#abe185d)"/>
+<rect x="247" y="1403" width="6" height="6" fill="#334155"/>
+<text x="240" y="1410" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">IN3</text>
+<rect x="407" y="1403" width="6" height="6" fill="#334155"/>
+<text x="420" y="1410" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">GP12  IN3</text>
+<text x="388" y="1401" font-size="10" text-anchor="end" font-weight="400" fill="#64748b">pin 16</text>
+<path d="M410,1406 L250,1406" fill="none" stroke="#be185d" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 5" marker-end="url(#abe185d)"/>
+<rect x="247" y="1427" width="6" height="6" fill="#334155"/>
+<text x="240" y="1434" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">IN4</text>
+<rect x="407" y="1427" width="6" height="6" fill="#334155"/>
+<text x="420" y="1434" font-size="12.5" text-anchor="start" font-weight="400" fill="#0f172a">GP13  IN4</text>
+<text x="388" y="1425" font-size="10" text-anchor="end" font-weight="400" fill="#64748b">pin 17</text>
+<path d="M410,1430 L250,1430" fill="none" stroke="#be185d" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 5" marker-end="url(#abe185d)"/>
+<text x="420" y="1470" font-size="11" text-anchor="start" font-weight="400" fill="#64748b" font-style="italic">ULN2003 option only</text>
+<rect x="87" y="1467" width="6" height="6" fill="#334155"/>
+<text x="90" y="1458" font-size="13" text-anchor="middle" font-weight="700" fill="#0f172a">+</text>
+<rect x="197" y="1467" width="6" height="6" fill="#334155"/>
+<text x="200" y="1458" font-size="13" text-anchor="middle" font-weight="700" fill="#0f172a">-</text>
+<path d="M90,1470 L90,1488" fill="none" stroke="#4d7c0f" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 5"/>
+<line x1="80" y1="1488" x2="100" y2="1488" stroke="#4d7c0f" stroke-width="3.2"/>
+<text x="90" y="1504" font-size="12" text-anchor="middle" font-weight="700" fill="#4d7c0f">BEC 5V</text>
+<path d="M200,1470 L200,1484" fill="none" stroke="#1f2937" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 5"/>
+<path d="M200,1484 L200,1492" fill="none" stroke="#1f2937" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="186" y1="1492" x2="214" y2="1492" stroke="#1f2937" stroke-width="2.2"/>
+<line x1="191" y1="1496" x2="209" y2="1496" stroke="#1f2937" stroke-width="2.2"/>
+<line x1="196" y1="1500" x2="204" y2="1500" stroke="#1f2937" stroke-width="2.2"/>
 <text x="640" y="1220" font-size="11" text-anchor="end" font-weight="400" fill="#64748b" font-style="italic">Z pins: option only</text>
 <path d="M250,190 L410,190" fill="none" stroke="#64748b" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>
 <text x="330.0" y="176" font-size="11.5" text-anchor="middle" font-weight="600" fill="#64748b">USB cable (primary)</text>
@@ -447,6 +489,10 @@
 <rect x="247" y="887" width="6" height="6" fill="#334155"/>
 <text x="240" y="894" font-size="12.5" text-anchor="end" font-weight="400" fill="#0f172a">OUT 5 V</text>
 <path d="M250,710 L330,710 L330,890 L250,890" fill="none" stroke="#4d7c0f" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="330" cy="890" r="4" fill="#4d7c0f"/>
+<path d="M330,890 L338,890" fill="none" stroke="#4d7c0f" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="338" y1="882" x2="338" y2="898" stroke="#4d7c0f" stroke-width="3.2"/>
+<text x="346" y="894" font-size="12" text-anchor="start" font-weight="700" fill="#4d7c0f">BEC 5V</text>
 <text x="322" y="805" font-size="12" text-anchor="end" font-weight="700" fill="#4d7c0f">5 V</text>
 <text x="322" y="820" font-size="10.5" text-anchor="end" font-weight="400" fill="#64748b">avoid Pico 3V3</text>
 <rect x="87" y="947" width="6" height="6" fill="#334155"/>
@@ -488,14 +534,16 @@
 <text x="1278" y="628" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">Sensorless homing: DIAG goes high on stall.</text>
 <text x="1278" y="648" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">The Pico gets power from the Pi over USB.</text>
 <text x="1278" y="668" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">Servo power: 5 V BEC, not Pico 3V3.</text>
-<rect x="1264" y="890" width="296" height="210" rx="8" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="7 5"/>
+<rect x="1264" y="890" width="296" height="250" rx="8" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="7 5"/>
 <text x="1278" y="914" font-size="14" text-anchor="start" font-weight="700" fill="#0f172a">Pen lift: choose one</text>
 <text x="1278" y="938" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">Servo (default): GP15 PWM and a 5 V BEC.</text>
-<text x="1278" y="958" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">Stepper: TMC2209 #3 (dashed). Not both.</text>
+<text x="1278" y="958" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">Or TMC2209 #3, or a 28BYJ-48. One only.</text>
 <text x="1278" y="978" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">STEP GP4, DIR GP7, EN GP14 (shared).</text>
 <text x="1278" y="998" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">UART address 2: MS1 = GND, MS2 = 3V3.</text>
 <text x="1278" y="1018" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">DIAG of #3 is not used (no limit switch).</text>
 <text x="1278" y="1038" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">Settings: push_grbl_config.sh --pen-stepper</text>
 <text x="1278" y="1058" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">The pen must be UP at power-up (Z = 0).</text>
-<text x="1278" y="1078" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">Details: docs/PEN_LIFT.md</text>
+<text x="1278" y="1078" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">28BYJ-48: ULN2003 board on GP10-GP13.</text>
+<text x="1278" y="1098" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">  Build and push with --pen-28byj48.</text>
+<text x="1278" y="1118" font-size="12" text-anchor="start" font-weight="400" fill="#0f172a">Details: docs/PEN_LIFT.md</text>
 </svg>

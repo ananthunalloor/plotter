@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Send the grblHAL settings in firmware/extruh_a3_grblhal.gcode to the Pico.
 #
-# Usage: scripts/push_grbl_config.sh [PORT] [--pen-stepper] [--dry-run] [--no-backup] [--force]
+# Usage: scripts/push_grbl_config.sh [PORT] [--pen-stepper | --pen-28byj48] [--dry-run] [--no-backup] [--force]
 #
 #   PORT          serial port of the Pico (default /dev/ttyACM0)
 #   --pen-stepper also send firmware/extruh_pen_stepper.gcode (pen lift on a stepper, Z axis)
+#   --pen-28byj48 also send firmware/extruh_pen_28byj48.gcode (28BYJ-48 motor on a ULN2003 board)
 #   --dry-run     show the commands. Send nothing.
 #   --no-backup   do not save the old settings
 #   --force       go on even if the firmware is not grblHAL
@@ -28,7 +29,7 @@ BACKUP=1
 FORCE=0
 PEN_STEPPER=0
 
-usage() { sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while (( $# )); do
   case "$1" in
@@ -36,6 +37,7 @@ while (( $# )); do
     --no-backup) BACKUP=0 ;;
     --force)     FORCE=1 ;;
     --pen-stepper) PEN_STEPPER=1 ;;
+    --pen-28byj48) PEN_STEPPER=1; PEN_FILE="${REPO_ROOT}/firmware/extruh_pen_28byj48.gcode" ;;
     -h|--help)   usage; exit 0 ;;
     -*)          echo "[ERROR] Unknown option: $1" >&2; usage >&2; exit 2 ;;
     *)           PORT="$1" ;;

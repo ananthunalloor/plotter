@@ -49,6 +49,17 @@ The pen goes up and down with an SG90 servo (default) or with a stepper motor. S
 | | `GPIO 15` (RX, Pin 10) | Pico 2 `GP0` (UART0 TX, Pin 1) | 3.3V logic |
 | | `GND` (Pin 6) | Pico 2 `GND` (Pin 3) | Common ground |
 
+### Option: 28BYJ-48 on the Pico
+
+Needs the firmware from `build_grblhal.sh --pen-28byj48`. It replaces TMC2209 #3 and the servo.
+
+| ULN2003 board | Connects To | Notes |
+| :--- | :--- | :--- |
+| `IN1` / `IN2` / `IN3` / `IN4` | `GP10` (Pin 14) / `GP11` (Pin 15) / `GP12` (Pin 16) / `GP13` (Pin 17) | 3.3V logic |
+| `+` (5V) | 5V BEC | Not a Pico pin. The motor takes about 0.2 A. |
+| `-` (GND) | Common `GND` | |
+| Motor socket | 28BYJ-48 (5 V type) plug | |
+
 Use the servo **or** TMC2209 #3. Do not wire both to the pen. The firmware also names `GP18` (Z limit) and `GP19` (spindle enable). Nothing is wired to them.
 
 ### Circuit Diagram

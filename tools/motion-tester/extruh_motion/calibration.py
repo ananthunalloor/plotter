@@ -128,7 +128,7 @@ def build_plan(
         if "Z" in factors:
             plan.notes.append(
                 f"Nano: divide PEN_MM_PER_TURN by {factors['Z']:.4f} (pen lift). "
-                "With a 28BYJ-48, divide ULN_MM_PER_TURN."
+                "With a 28BYJ-48, divide ULN_MM_PER_TURN."  # Pico: $102 above
             )
     return plan
 

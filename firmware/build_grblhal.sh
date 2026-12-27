@@ -40,6 +40,11 @@ PIN_PEN_PWM=15      # SG90 pen servo (spindle PWM)
 PIN_SPINDLE_EN=19   # Not wired. The driver needs a spindle enable pin (M3/M5 switch it).
 PIN_TMC_TX=8        # UART1 TX, through 1k to the shared PDN/UART line
 PIN_TMC_RX=9        # UART1 RX, directly on the shared PDN/UART line
+# --pen-28byj48: pen lift with a 28BYJ-48 motor on a ULN2003 board (IN1..IN4)
+PIN_ULN_IN1=10
+PIN_ULN_IN2=11
+PIN_ULN_IN3=12
+PIN_ULN_IN4=13
 
 # ----------------------------------------------------------------------------
 # Defaults
@@ -51,6 +56,10 @@ WORK_DIR="${SCRIPT_DIR}/.grblhal-build"
 OUT_DIR="${SCRIPT_DIR}/dist"
 JOBS=""
 COREXY=1                        # The ExtruH is an H-Bot, so CoreXY kinematics are on
+PEN_28BYJ48=0                   # 1 = add the plugin for a 28BYJ-48 pen motor
+# Sleep mode ($SLP, $62=1) also starts by itself when M3 is on and nothing happens.
+# grblHAL waits 5 minutes. That stops a job at a long pen change, so wait 24 hours.
+SLEEP_MINUTES=1440
 MOTOR_CURRENT=800               # mA RMS (default of $140/$141)
 HOLD_PERCENT=50                 # Hold current in % (default of $210/$211)
 PEN_CURRENT=400                 # mA RMS of the pen-lift stepper on Z (default of $142)
@@ -113,9 +122,11 @@ Machine:
       --microsteps N     Default microsteps                   (default: ${MICROSTEPS})
       --rsense MOHM      Sense resistor of the TMC2209 module (default: ${R_SENSE})
       --stealthchop 0|1  1 = StealthChop (needed for StallGuard4) (default: ${STEALTHCHOP})
+      --pen-28byj48      Pen lift with a 28BYJ-48 motor on a ULN2003 board (Z axis).
+                         IN1..IN4 on GP${PIN_ULN_IN1}..GP${PIN_ULN_IN4}. The file name ends in _28byj48.
 
 Other:
-  -j, --jobs N           Parallel build jobs          (default: number of CPUs)
+  -j, --jobs N          Parallel build jobs          (default: number of CPUs)
       --clean            Delete the build folders first
   -n, --dry-run          Show the commands. Do nothing.
   -h, --help             This text
@@ -137,6 +148,7 @@ while [[ $# -gt 0 ]]; do
         --sdk-ref)       need_arg "$@"; SDK_REF="$2"; shift 2 ;;
         --driver-ref)    need_arg "$@"; DRIVER_REF="$2"; shift 2 ;;
         --refresh)       REFRESH=1; shift ;;
+        --pen-28byj48)   PEN_28BYJ48=1; shift ;;
         --corexy)        COREXY=1; shift ;;
         --no-corexy)     COREXY=0; shift ;;
         --current)       need_arg "$@"; MOTOR_CURRENT="$2"; shift 2 ;;
@@ -399,12 +411,29 @@ EOF
 }
 
 # ----------------------------------------------------------------------------
+# The plugin of the 28BYJ-48 pen motor (my_plugin.c of the driver)
+# ----------------------------------------------------------------------------
+write_plugin() {
+    local src="${SCRIPT_DIR}/plugins/uln2003_pen/my_plugin.c"
+    (( PEN_28BYJ48 )) || return 0
+    [[ -f "$src" ]] || die "Plugin not found: ${src}"
+    info "Add the 28BYJ-48 pen plugin"
+    run cp "$src" "${DRIVER_DIR}/my_plugin.c"
+}
+
+# ----------------------------------------------------------------------------
 # Build
 # ----------------------------------------------------------------------------
 build_board() {
     local board="$1"
-    local bdir="${WORK_DIR}/build-${board}"
-    local out="${OUT_DIR}/extruh_grblhal_${board}.uf2"
+    local suffix="" plugin="OFF" pins=""
+    if (( PEN_28BYJ48 )); then
+        suffix="_28byj48"
+        plugin="ON"
+        pins="ULN_IN1_PIN=${PIN_ULN_IN1} ULN_IN2_PIN=${PIN_ULN_IN2} ULN_IN3_PIN=${PIN_ULN_IN3} ULN_IN4_PIN=${PIN_ULN_IN4}"
+    fi
+    local bdir="${WORK_DIR}/build-${board}${suffix}"
+    local out="${OUT_DIR}/extruh_grblhal_${board}${suffix}.uf2"
     local generator=()
 
     info "Build ${board}"
@@ -422,7 +451,7 @@ build_board() {
         cat > "$options_cmake" <<EOF
 # Made by build_grblhal.sh
 if(PROJECT_NAME STREQUAL CMAKE_PROJECT_NAME)
-    add_compile_definitions(COREXY=${COREXY})
+    add_compile_definitions(COREXY=${COREXY} SLEEP_DURATION=${SLEEP_MINUTES}.0f ${pins})
 endif()
 EOF
     fi
@@ -432,7 +461,8 @@ EOF
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_PROJECT_INCLUDE="$options_cmake" \
         -DPICO_SDK_PATH="$SDK_DIR" \
-        -DPICO_BOARD="$board"
+        -DPICO_BOARD="$board" \
+        -DAddMyPlugin="$plugin"
     run cmake --build "$bdir" --parallel "$JOBS"
 
     if (( DRY_RUN )); then
@@ -459,6 +489,10 @@ verify_features() {
         die "${board}: the firmware has no '${missing[*]}'. The Trinamic plugin is not in the build."
     fi
     info "${board}: TMC2209 and sensorless homing settings are in the firmware"
+    if (( PEN_28BYJ48 )); then
+        grep -a -q -- "ULN2003 pen" "$elf" || die "${board}: the 28BYJ-48 pen plugin is not in the firmware."
+        info "${board}: the 28BYJ-48 pen plugin is in the firmware"
+    fi
 
     # With CoreXY on, the kinematics code (corexy_init) must be in the firmware.
     if (( COREXY )) && command -v arm-none-eabi-nm >/dev/null 2>&1; then
@@ -496,6 +530,7 @@ info "ExtruH grblHAL build: ${BOARD_LIST[*]}"
 check_tools
 get_sources
 write_config
+write_plugin
 for board in "${BOARD_LIST[@]}"; do
     build_board "$board"
 done
@@ -509,6 +544,7 @@ Next steps:
   1. Flash:   hold BOOTSEL, plug in USB, then  ./flash_pico2.sh dist/extruh_grblhal_<board>.uf2
   2. Settings: ../scripts/push_grbl_config.sh   (or send firmware/extruh_a3_grblhal.gcode)
      With a pen-lift stepper on Z:  ../scripts/push_grbl_config.sh --pen-stepper
+     With a 28BYJ-48 pen motor:     ../scripts/push_grbl_config.sh --pen-28byj48
   3. Check the settings with $$  - sensorless homing is $339, StallGuard thresholds are
      $200/$201 (fast) and $220/$221 (slow), hold current is $210/$211.
 EOF

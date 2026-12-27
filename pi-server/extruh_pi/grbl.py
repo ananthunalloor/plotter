@@ -518,9 +518,7 @@ class GrblController:
             while not self.sleeping and self.connected and time.monotonic() < end:
                 time.sleep(0.05)
             if not self.sleeping:
-                self.log(
-                    "[WARN] The board did not go to sleep. Does the firmware know $SLP?"
-                )
+                self.log("[WARN] The board did not go to sleep. On a Pico, send $62=1.")
                 return (
                     False,
                     "The board did not go to sleep. The motors are still locked.",

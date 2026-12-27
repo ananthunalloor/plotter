@@ -16,6 +16,7 @@ $121=250.000    ; Y accel (mm/sec^2)
 $1=255          ; Lock steppers when idle (multi-color registration). Keep 255.
                 ; $1 cannot wait longer than 254 ms. The Pi server releases the motors with
                 ; $SLP (Release motors button, or --idle-release). Only Ctrl-X wakes the board.
+$62=1           ; Sleep mode on. Without it, $SLP does nothing (Release motors).
 $338=3          ; Enable TMC2209 UART on X+Y
 $339=3          ; Enable Sensorless Homing on X+Y
 $140=800        ; X RMS current (mA)
